@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Orchestra Zum Zum</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&display=swap">
+</head>
+<body>
+<div id="scelta"><div id="carte"></div></div>
+<script src="../../shell/plugin.js"></script>
+<script src="../../shell/base.js"></script>
+<script src="../../shell/animali.js"></script>
+<style>
+#scelta{position:fixed;inset:0;z-index:2;overflow:auto;background:#ffe3c9;display:flex;flex-direction:column;align-items:center;padding:14px}
+#scelta::before,#scelta::after{content:"";margin:auto}
+#carte{display:grid;gap:14px;grid-template-columns:repeat(3,min(29vw,(100vh - 116px)*.66))}
+#carte button{position:relative;background:#fff;color:#5a2a18;border-radius:22px;padding:7px 7px 6px;box-shadow:0 7px 0 #c9602455;font-weight:800;font-size:clamp(14px,2.2vw,22px);line-height:1.15;transition:transform .15s}
+#carte button:active{transform:scale(.96)}
+#carte button.libera{background:#f0803c;color:#fff}
+#carte canvas{position:static;width:100%;height:auto;border-radius:16px;margin-bottom:4px;touch-action:manipulation}
+#carte svg{position:absolute;right:-5px;top:-7px;width:44px;color:#d98a00}
+@media(orientation:portrait){#carte{grid-template-columns:repeat(2,min(44vw,(100vh - 150px)*.42))}#carte button{font-size:clamp(14px,4vw,24px)}}
+@media(prefers-reduced-motion:reduce){#carte button{transition:none}}
+</style>
+<script>
+/* Ogni animale suona sempre la stessa nota con il suo strumento. Si suona come si vuole, oppure si seguono le lucine. */
+
+/* ===== Cose facili da cambiare ===== */
+const BATTITO = .42;  // secondi per battito quando l'orchestra suona da sola
+const AIUTO = 4;      // secondi prima che la manina indichi l'animale illuminato
+// Le canzoni: nota e durata in battiti. S = sol basso, d r m f s l = do re mi fa sol la, D = do alto
+const CANZONI = [
+  { nome: 'Brilla brilla stellina', note: 'd1 d1 s1 s1 l1 l1 s2 f1 f1 m1 m1 r1 r1 d2' },
+  { nome: 'Nella vecchia fattoria', note: 'f1 f1 f1 d1 r1 r1 d2 l1 l1 s1 s1 f4 f1 f1 f1 d1 r1 r1 d2 l1 l1 s1 s1 f4' },
+  { nome: 'Fra Martino', note: 'd1 r1 m1 d1 d1 r1 m1 d1 m1 f1 s2 m1 f1 s2 s.5 l.5 s.5 f.5 m1 d1 s.5 l.5 s.5 f.5 m1 d1 d1 S1 d2 d1 S1 d2' },
+  { nome: 'Din din din', note: 'm1 m1 m2 m1 m1 m2 m1 s1 d1.5 r.5 m4 f1 f1 f1.5 f.5 f1 m1 m1 m.5 m.5 s1 s1 f1 r1 d4' }, // Jingle Bells, il ritornello
+  { nome: 'Inno alla gioia', note: 'm1 m1 f1 s1 s1 f1 m1 r1 d1 d1 r1 m1 m1.5 r.5 r2 m1 m1 f1 s1 s1 f1 m1 r1 d1 d1 r1 m1 r1.5 d.5 d2' },
+];
+
+/* ===== I musicisti, dal più grave al più acuto ===== */
+const MUSICISTI = [
+  { chi: 'elefante', cosa: 'tuba', nota: 'S', f: 196.00, c: '#8a63e6', pelo: '#a3b1d6' },
+  { chi: 'leone', cosa: 'chitarra', nota: 'd', f: 261.63, c: '#e5484d', pelo: '#f7b844' },
+  { chi: 'maiale', cosa: 'fisarmonica', nota: 'r', f: 293.66, c: '#f58634', pelo: '#ffabbd' },
+  { chi: 'gatto', cosa: 'violino', nota: 'm', f: 329.63, c: '#f7c325', pelo: '#f59a3c' },
+  { chi: 'cane', cosa: 'tromba', nota: 'f', f: 349.23, c: '#5cb84a', pelo: '#c98b55' },
+  { chi: 'rana', cosa: 'xilofono', nota: 's', f: 392.00, c: '#2fb5a8', pelo: '#58b947' },
+  { chi: 'coniglio', cosa: 'flauto', nota: 'l', f: 440.00, c: '#3b8fe8', pelo: '#ffffff' },
+  { chi: 'pulcino', cosa: 'triangolo', nota: 'D', f: 523.25, c: '#e86bb0', pelo: '#ffd84d' },
+];
+for (const k of CANZONI) k.seq = k.note.split(' ').map(n => ({ i: MUSICISTI.findIndex(m => m.nota === n[0]), b: +n.slice(1) }));
+
+const { tondo, ovale, forma, linea, nota } = Base, $ = id => document.getElementById(id), INK = '#22304a', TAU = Math.PI * 2, mosso = Base.calmo ? .25 : 1;
+const lim = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), sin = Math.sin;
+const rr = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
+const FOTO = {};
+const pronte = Promise.all(Object.entries(ANIMALI).map(([n, [, d]]) => new Promise(ok => { const m = new Image(); m.onload = m.onerror = ok; m.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 100 100">${d}</svg>`); FOTO[n] = m; })));
+
+/* ===== Suoni: uno strumento diverso per ognuno ===== */
+let AC = null, uscita = null, muto = false;
+if (window.Shell) { // Shell tiene una sola funzione, quella di Base: ci si aggancia per sapere quando i suoni sono spenti
+  const collega = Shell.collega; Shell.collega = f => collega(d => { f(d); muto = d.muto; if (uscita) uscita.gain.value = muto ? 0 : .5; });
+}
+function sveglia() {
+  try { if (!AC) { AC = new (window.AudioContext || window.webkitAudioContext)(); uscita = AC.createGain(); uscita.gain.value = muto ? 0 : .5; const k = AC.createDynamicsCompressor(); uscita.connect(k); k.connect(AC.destination); } if (AC.state === 'suspended') AC.resume(); } catch (e) { }
+}
+/* parti: [onda, moltiplicatore, volume, durata]; colpo = si spegne subito, altrimenti tiene la nota; filtro: [inizio, fine]; vib: quanto vibra */
+function voce(f, parti, { colpo = false, sale = .01, dura = .4, filtro = null, vib = 0 } = {}) {
+  const t = AC.currentTime + .005; let dove = uscita;
+  if (filtro) { dove = AC.createBiquadFilter(); dove.type = 'lowpass'; dove.Q.value = 1.5; dove.frequency.setValueAtTime(filtro[0], t); dove.frequency.exponentialRampToValueAtTime(filtro[1], t + .12); dove.connect(uscita); }
+  for (const [onda, k, v, d = dura] of parti) {
+    const o = AC.createOscillator(), a = AC.createGain(); o.type = onda; o.frequency.value = f * k; a.gain.setValueAtTime(.0001, t); a.gain.linearRampToValueAtTime(v, t + sale); if (!colpo) a.gain.setValueAtTime(v * .85, t + d); a.gain.exponentialRampToValueAtTime(.0005, t + d + (colpo ? 0 : .14));
+    if (vib) { const l = AC.createOscillator(), g = AC.createGain(); l.frequency.value = 5.8; g.gain.value = f * k * vib; l.connect(g); g.connect(o.frequency); l.start(t + .08); l.stop(t + d + .2); }
+    o.connect(a); a.connect(dove); o.start(t); o.stop(t + d + .2);
+  }
+}
+function soffio(d, v, freq) { const t = AC.currentTime + .005, n = AC.sampleRate * d | 0, b = AC.createBuffer(1, n, AC.sampleRate), q = b.getChannelData(0); for (let i = 0; i < n; i++) q[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2; const s = AC.createBufferSource(), k = AC.createBiquadFilter(), a = AC.createGain(); s.buffer = b; k.type = 'bandpass'; k.frequency.value = freq; a.gain.value = v; s.connect(k); k.connect(a); a.connect(uscita); s.start(t); }
+const STRUMENTI = {
+  tuba: (f, d) => voce(f, [['sawtooth', 1, .4], ['sine', 1, .15], ['sine', .5, .1]], { sale: .05, dura: d, filtro: [180, 520] }),
+  chitarra: f => { voce(f, [['triangle', 1, .5, 1.1], ['sawtooth', 1, .14, .5], ['sine', 2, .18, .6], ['sine', 3, .1, .35]], { colpo: true, sale: .004, filtro: [3800, 1300] }); soffio(.03, .5, 2200); },
+  fisarmonica: (f, d) => voce(f, [['square', 1, .19], ['square', 1.008, .17], ['square', 2, .08], ['sawtooth', .996, .12]], { sale: .04, dura: d, filtro: [2200, 2600] }),
+  violino: (f, d) => voce(f, [['sawtooth', 1, .36], ['sawtooth', 2.002, .08]], { sale: .09, dura: d, filtro: [1500, 3200], vib: .009 }),
+  tromba: (f, d) => voce(f, [['sawtooth', 1, .24], ['square', 1, .07]], { sale: .025, dura: d, filtro: [700, 4200], vib: .003 }),
+  xilofono: f => { voce(f, [['sine', 1, .6, .45], ['sine', 3.93, .26, .16], ['sine', 9.2, .1, .06]], { colpo: true, sale: .002 }); soffio(.02, .6, 3200); },
+  flauto: (f, d) => { voce(f, [['sine', 1, .42], ['sine', 2, .07]], { sale: .07, dura: d, vib: .006 }); soffio(.16, .35, 2600); },
+  triangolo: f => voce(f, [['sine', 1, .3, 1.2], ['sine', 2.76, .2, 1.5], ['sine', 5.4, .16, 1.2], ['sine', 8.93, .1, .7]], { colpo: true, sale: .002 }),
+};
+function suona(i, d = .3) {
+  const m = MUSICISTI[i]; m.colpo = 1; m.dondolo = T; vola(m); sveglia(); if (!AC || muto) return;
+  try { STRUMENTI[m.cosa](m.f, d); } catch (e) { }
+}
+function tamburo(forte) { sveglia(); if (AC && !muto) try { soffio(.09, forte ? .7 : .3, forte ? 160 : 5200); if (forte) voce(70, [['sine', 1, .5, .16]], { colpo: true, sale: .003 }); } catch (e) { } }
+
+/* ===== Stato ===== */
+const KEY = 'orchestra-1';
+let modo = 'scelta', T = 0, mt = 0, quale = -1, passoN = 0, riaccende = 0, fermo = 0, toccato = false, volanti = [], replica = 0, prossima = 0, battuta = 0, finale = false, fatti = [], G = { s: 1 };
+const dita = new Map();
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Array.isArray(s.fatti)) fatti = s.fatti; } catch (e) { }
+const salva = () => { try { localStorage.setItem(KEY, JSON.stringify({ fatti })); } catch (e) { } };
+for (const m of MUSICISTI) { m.colpo = 0; m.dondolo = -9; m.x = m.y = 0; }
+const brano = () => CANZONI[quale], acceso = () => modo === 'segui' && riaccende <= 0 && brano().seq[passoN] ? brano().seq[passoN].i : -1;
+
+function comincia(n) { // n = -1: si suona liberamente
+  quale = n; modo = n < 0 ? 'libera' : 'segui'; passoN = 0; mt = fermo = 0; riaccende = .7; toccato = false; volanti = []; dita.clear(); $('scelta').hidden = true; $('fine').hidden = true; sveglia();
+  if (window.Shell) Shell.indietro(scegli, 'Scegli un’altra canzone');
+}
+function scegli() { modo = 'scelta'; dita.clear(); $('fine').hidden = true; $('scelta').hidden = false; stelle(); if (window.Shell) Shell.indietro(null); }
+function tocca(i) {
+  suona(i); fermo = 0; if (modo === 'libera') toccato = true;
+  if (modo !== 'segui' || i !== brano().seq[passoN].i) return; // un altro animale suona lo stesso, la lucina aspetta
+  toccato = true; passoN++; riaccende = .16; const m = MUSICISTI[i]; m.bravo = 1;
+  if (passoN >= brano().seq.length) { modo = 'pausa'; mt = 0; if (!fatti.includes(quale)) fatti.push(quale); salva(); }
+}
+function vola(m) { for (let k = 0; k < (Base.calmo ? 1 : 3); k++) volanti.push({ x: m.x + (k - 1) * 34 * G.s, y: m.y - 104 * G.s, vx: (k - 1) * 40 + Math.random() * 30 - 15, l: 1, c: m.c, k: k % 2, f: Math.random() * 7 }); if (volanti.length > 60) volanti.splice(0, volanti.length - 60); }
+
+/* ===== Aggiornamento ===== */
+function passo(dt) {
+  T += dt; if (modo === 'scelta') return; mt += dt; fermo += dt; riaccende -= dt;
+  for (const m of MUSICISTI) { m.colpo = Math.max(0, m.colpo - dt * 2.2); m.bravo = Math.max(0, (m.bravo || 0) - dt * 2.5); }
+  for (const v of volanti) { v.y -= 70 * G.s * dt; v.x += v.vx * dt; v.l -= dt * 1.5; } volanti = volanti.filter(v => v.l > 0);
+  if (modo === 'pausa' && mt > 1.1) { modo = 'replica'; mt = 0; replica = -2; prossima = 0; battuta = -2; finale = false; }
+  if (modo === 'replica') { // l'orchestra suona tutta la canzone da sola
+    replica += dt / BATTITO; const q = brano().seq;
+    if (replica >= battuta) { if (battuta < q.reduce((s, n) => s + n.b, 0)) tamburo(battuta % 2 === 0); battuta++; }
+    let quando = 0; for (let j = 0; j < prossima; j++) quando += q[j].b;
+    if (prossima < q.length && replica >= quando) { suona(q[prossima].i, Math.max(.14, q[prossima].b * BATTITO * .8)); prossima++; }
+    if (prossima === q.length && !finale && replica >= quando) { finale = true; suona(7); } // il pulcino chiude con un din
+    if (finale && replica > quando + 1.5) { modo = 'festa'; mt = 0; Base.fanfara(); Base.fine(() => comincia((quale + 1) % CANZONI.length)); }
+  }
+  if (modo === 'festa' && !Base.calmo && mt < 6) MUSICISTI.forEach((m, i) => { if (m.colpo <= 0 && Math.random() < dt * 1.2) m.colpo = 1; });
+}
+
+/* ===== Disegno: strumenti, attorno al centro della pancia ===== */
+const OTTONE = '#ffc83a', OMBRA = '#d9920f';
+const DISEGNI = {
+  tuba(c, k) { linea(c, 'M-8 6Q-52 10-50 44Q-46 74 0 74Q52 74 52 40V4', OMBRA, 21); linea(c, 'M-8 6Q-52 10-50 44Q-46 74 0 74Q52 74 52 40V4', OTTONE, 15); c.save(); c.translate(54, 6); c.scale(1 + k * .14, 1 + k * .14); forma(c, 'M-12 10Q-14-22-42-44H42Q14-22 12 10Z', OTTONE); ovale(c, 0, -44, 43, 14, OMBRA); ovale(c, 0, -43, 33, 9, '#8a5a08'); c.restore(); for (const x of [-20, 0, 20]) rr(c, x - 6, 26 + (k * 10 * (x === 0)), 12, 30, 5, '#fff3c4'); linea(c, 'M-34 45H34', OTTONE, 13); return [[-34, 40], [26, 60]]; },
+  chitarra(c, k, t) { c.rotate(-.42); linea(c, 'M10 40H112', '#7a4a2c', 13); rr(c, 104, 29, 26, 22, 6, '#5a3320'); for (const y of [30, 50]) tondo(c, 118, y, 5, '#fff3c4'); tondo(c, -36, 40, 38, '#b5602a'); tondo(c, 6, 40, 29, '#b5602a'); tondo(c, -36, 40, 31, '#e08a42'); tondo(c, 6, 40, 22, '#e08a42'); tondo(c, -12, 40, 13, '#5a3320'); rr(c, -58, 28, 7, 24, 3, '#5a3320'); for (const y of [35, 40, 45]) { const q = sin(t * 60 + y) * 3 * k; linea(c, `M-54 ${y}Q20 ${y + q} 104 ${y}`, '#fff6dc', 1.8); } return [[-22, 58 - k * 26], [66, 44]]; },
+  fisarmonica(c, k) { const a = 34 + k * 20; for (let i = 0; i < 7; i++) rr(c, -a + i * a * 2 / 7, 12 + (i % 2) * 5, a * 2 / 7 + 1, 62 - (i % 2) * 10, 3, i % 2 ? '#fff1de' : '#c93a3f'); for (const q of [-1, 1]) { rr(c, q * a - (q < 0 ? 26 : 0), 6, 26, 74, 8, '#e5484d'); for (let i = 0; i < 4; i++) tondo(c, q * (a + 13), 20 + i * 15, 5, q < 0 ? '#fff' : '#ffe08a'); } return [[-a - 26, 44], [a + 26, 44]]; },
+  violino(c, k, t) { c.save(); c.translate(14, 30); c.rotate(.3); linea(c, 'M24 0H88', '#4a2c1c', 9); tondo(c, 90, 0, 8, '#4a2c1c'); tondo(c, -22, 0, 26, '#a8481c'); tondo(c, 14, 0, 21, '#a8481c'); tondo(c, -22, 0, 20, '#d8692e'); tondo(c, 14, 0, 15, '#d8692e'); rr(c, -16, -14, 8, 28, 3, '#4a2c1c'); linea(c, 'M-40-3H80M-40 3H80', '#fff1de', 1.8); c.restore(); const d = sin(t * 13) * 20 * k; c.save(); c.translate(8 + d * .5, 32 + d); c.rotate(-1.15); linea(c, 'M-62 0H56', '#7a4a2c', 5); linea(c, 'M-58 6H52', '#fff', 3); c.restore(); return [[-22 + d * .5, 78 + d], [82, 54]]; },
+  tromba(c, k) { c.save(); c.translate(0, 26); c.rotate(-.1 - k * .22); linea(c, 'M-6 0H66M4 22H54Q66 22 66 11T54 0M4 22Q-8 22-8 11', OMBRA, 13); linea(c, 'M-6 0H66M4 22H54Q66 22 66 11T54 0M4 22Q-8 22-8 11', OTTONE, 8); for (const x of [16, 31, 46]) { rr(c, x - 5, -17 + k * 6, 10, 42, 4, '#fff3c4'); } c.translate(66, 0); c.scale(1 + k * .16, 1 + k * .16); forma(c, 'M0-6Q24-8 42-34V34Q24 8 0 6Z', OTTONE); ovale(c, 42, 0, 10, 34, OMBRA); ovale(c, 43, 0, 6, 26, '#8a5a08'); c.restore(); return [[2, 46], [38, 50]]; },
+  xilofono(c, k, t) { rr(c, -82, 52, 164, 11, 5, '#7a4a2c'); rr(c, -70, 72, 140, 9, 5, '#7a4a2c'); MUSICISTI.forEach((m, i) => rr(c, -82 + i * 21, 40 + i * 1.5, 17, 50 - i * 3, 6, m.c)); const a = Math.abs(sin(k * 9)) * 26 * k, b = Math.abs(sin(k * 9 + 1.6)) * 26 * k; linea(c, `M-52 ${12 - a}L-28 ${46 - a}M52 ${12 - b}L26 ${46 - b}`, '#8a5630', 6); tondo(c, -27, 47 - a, 10, '#fff'); tondo(c, 25, 47 - b, 10, '#fff'); return [[-54, 10 - a], [54, 10 - b]]; },
+  flauto(c, k, t) { c.save(); c.translate(-4, 24); c.rotate(.16 + sin(t * 9) * .05 * k); rr(c, -22, -8, 118, 16, 8, '#5f7fb0'); rr(c, -22, -8, 118, 11, 6, '#c4dcf5'); for (let i = 0; i < 5; i++) tondo(c, 22 + i * 14, -2, 4, INK); rr(c, 84, -9, 9, 18, 3, OTTONE); c.restore(); return [[26, 40], [62, 46]]; },
+  triangolo(c, k, t) { const d = sin(t * 22) * .16 * k; linea(c, 'M-10-6V14', INK, 3); c.save(); c.translate(-10, 12); c.rotate(d); linea(c, 'M10 56H36L0 0L-36 56H-6', '#8fa2b8', 11); linea(c, 'M10 56H36L0 0L-36 56H-6', '#e2ebf5', 6); c.restore(); linea(c, `M${66 - k * 20} 22L${34 - k * 14} 58`, '#8fa2b8', 8); return [[-10, -4], [68 - k * 20, 20]]; },
+};
+function croma(c, x, y, s, f, due, a = 0) { c.save(); c.translate(x, y); c.rotate(a); c.scale(s, s); if (due) { linea(c, 'M-10 16V-20L20-26V10', f, 6); linea(c, 'M-10-16L20-22', f, 9); ovale(c, -17, 17, 10, 8, f, -.3); ovale(c, 13, 11, 10, 8, f, -.3); } else { linea(c, 'M6 14V-24Q10-10 24-8', f, 6); ovale(c, -3, 15, 11, 9, f, -.3); } c.restore(); }
+function musicista(c, m, i, luce) {
+  const k = m.colpo, salto = sin(k * Math.PI) * 22 * mosso, r = sin(T * 2 + i * 1.3) * .025 * mosso + sin((T - m.dondolo) * 15) * .1 * k * mosso, tempo = modo === 'replica' ? Math.abs(sin(replica * Math.PI)) * 7 * mosso : 0;
+  c.save(); c.translate(m.x, m.y); c.scale(G.s, G.s);
+  ovale(c, 0, 108, 98, 22, '#00000030'); rr(c, -92, 88, 184, 22, 11, '#00000025'); ovale(c, 0, 102, 92, 20, m.c); ovale(c, 0, 94, 92, 20, '#ffffff'); ovale(c, 0, 94, 82, 16, m.c); if (k) { c.globalAlpha = k; ovale(c, 0, 94, 82, 16, '#fff'); c.globalAlpha = 1; }
+  if (luce) { const p = Base.calmo ? .6 : .5 + sin(T * 6) * .5; c.lineWidth = 8 + p * 7; c.strokeStyle = '#ffe45c'; c.beginPath(); c.ellipse(0, 95, 100 + p * 8, 25 + p * 4, 0, 0, TAU); c.stroke(); }
+  c.translate(0, 92 - salto - tempo); c.scale(1 + k * .05 * mosso, 1 - k * .05 * mosso); c.translate(0, -92);
+  for (const q of [-1, 1]) ovale(c, q * 26, 90, 22, 11, m.pelo); ovale(c, 0, 52, 52, 44, '#00000022'); ovale(c, 0, 50, 52, 44, m.pelo); ovale(c, 0, 58, 32, 30, '#ffffff66');
+  c.save(); c.translate(0, -38); c.rotate(r); c.drawImage(FOTO[m.chi], -78, -80, 156, 156); c.restore();
+  forma(c, 'M0 34L-24 20V48ZM0 34L24 20V48Z', m.c); tondo(c, 0, 34, 8, '#fff');
+  c.save(); const mani = DISEGNI[m.cosa](c, k, T); for (const [x, y] of mani) { tondo(c, x, y, 13.5, '#00000030'); tondo(c, x, y, 12, m.pelo); } c.restore(); c.restore();
+}
+
+/* ===== Il palco ===== */
+let sfondo = null;
+function misura() {
+  const w = Base.w, h = Base.h, lato = Math.min(54, w * .05), su = 66, giu = 14; let m = { s: 0 };
+  for (const n of [8, 4, 2]) { const r = 8 / n, cw = (w - lato * 2) / n, ch = (h - su - giu) / r, s = Math.min(cw / 214, ch / 236, 1.6); if (s > m.s) m = { n, r, cw, ch, s }; }
+  G = m; MUSICISTI.forEach((q, i) => { const riga = i / m.n | 0; q.x = lato + (i % m.n + .5) * m.cw; q.y = su + (riga + .5) * m.ch; });
+  const d = Base.canvas ? Base.canvas.width / w : 1; sfondo = document.createElement('canvas'); sfondo.width = Math.max(1, w * d); sfondo.height = Math.max(1, h * d); const c = sfondo.getContext('2d'); c.scale(d, d); // il fondale non cambia: si disegna una volta
+  const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#8c2f5e'); g.addColorStop(1, '#d9604a'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+  for (let i = 0; i < 16; i++) { c.fillStyle = '#ffffff0b'; c.beginPath(); c.moveTo(w / 2, h * .62); c.arc(w / 2, h * .62, w + h, i * TAU / 16, i * TAU / 16 + TAU / 32); c.fill(); }
+  for (let r = 0; r < m.r; r++) { const y = su + (r + .5) * m.ch + 74 * m.s, a = r === m.r - 1 ? h - y : 60 * m.s; rr(c, 0, y, w, a + 4, 0, r % 2 ? '#c98247' : '#d99355'); rr(c, 0, y, w, 7, 0, '#f0b678'); for (let x = 30; x < w; x += 110) rr(c, x + (r % 2) * 50, y + 7, 3, a, 0, '#00000018'); if (r < m.r - 1) rr(c, 0, y + a, w, 12, 0, '#8a4a2a'); }
+  for (const q of [0, 1]) { c.save(); if (q) { c.translate(w, 0); c.scale(-1, 1); } for (let i = 0; i < 3; i++) { const x = i * lato * .36; forma(c, `M${x} 0H${x + lato * .5}Q${x + lato * .62} ${h * .5} ${x + lato * .4} ${h}H${x - 10}Z`, ['#a81f2e', '#cf2f3d', '#b8242f'][i]); } c.restore(); }
+  const n = Math.max(5, Math.round(w / 130)); for (let i = 0; i < n; i++) { const a = w / n; forma(c, `M${i * a} 0H${(i + 1) * a}Q${(i + .5) * a} 78 ${i * a} 0Z`, i % 2 ? '#cf2f3d' : '#b8242f'); linea(c, `M${i * a} 2Q${(i + .5) * a} 78 ${(i + 1) * a} 2`, OTTONE, 4); }
+}
+function disegna(c) {
+  if (modo === 'scelta') return; const w = Base.w, h = Base.h, a = acceso(); c.drawImage(sfondo, 0, 0, w, h);
+  const n = Math.max(6, Math.round(w / 90)); for (let i = 0; i < n; i++) { const on = Base.calmo || modo === 'libera' || modo === 'segui' ? i % 2 : (i + Math.floor(T * 5)) % 2; tondo(c, (i + .5) * w / n, 9, 9, on ? '#ffe45c' : '#ffb347'); }
+  MUSICISTI.forEach((m, i) => { if (i !== a) musicista(c, m, i, false); });
+  if (a >= 0) { // buio sugli altri, faro su chi tocca
+    const m = MUSICISTI[a], s = G.s; c.fillStyle = '#2a0f3a70'; c.fillRect(0, 0, w, h); const g = c.createLinearGradient(0, 0, 0, m.y + 100 * s); g.addColorStop(0, '#fff6b888'); g.addColorStop(1, '#fff6b844'); c.fillStyle = g; c.beginPath(); c.moveTo(m.x - 26, 0); c.lineTo(m.x + 26, 0); c.lineTo(m.x + 106 * s, m.y + 98 * s); c.lineTo(m.x - 106 * s, m.y + 98 * s); c.fill(); ovale(c, m.x, m.y + 97 * s, 106 * s, 26 * s, '#fff6b888'); musicista(c, m, a, true);
+  }
+  for (const v of volanti) { c.globalAlpha = Math.min(1, v.l * 2); croma(c, v.x + 2, v.y + 3, G.s * .95, '#ffffff', v.k, sin(v.f + T * 4) * .25 * mosso); croma(c, v.x, v.y, G.s * .87, v.c, v.k, sin(v.f + T * 4) * .25 * mosso); } c.globalAlpha = 1;
+  if (quale >= 0 && modo !== 'festa') { // quanto manca alla fine della canzone
+    const q = brano().seq, L = Math.min(w * .62, 640), x = (w - L) / 2, p = (modo === 'replica' ? prossima : passoN) / q.length; rr(c, x - 5, 24, L + 10, 28, 14, '#fff'); rr(c, x, 29, L, 18, 9, '#f3d6c0'); if (p) { c.save(); c.beginPath(); c.roundRect(x, 29, Math.max(18, L * p), 18, 9); c.clip(); q.forEach((n, i) => { c.fillStyle = MUSICISTI[n.i].c; c.fillRect(x + i * L / q.length, 29, L / q.length + 1, 18); }); c.restore(); } croma(c, x + L * p, 36, .95, INK, 1);
+  }
+  const guida = a >= 0 && (fermo > AIUTO || !toccato && mt > 1.4) ? a : modo === 'libera' && !toccato && mt > .8 ? Math.floor(T / 1.6) % 8 : -1; if (guida >= 0) { const m = MUSICISTI[guida]; Base.mano(c, m.x + 20 * G.s, m.y + 10 * G.s + Math.abs(sin(T * 4)) * 16 * mosso); }
+}
+
+/* ===== Dita e tasti (1-8) ===== */
+Base.avvia({ titolo: 'Orchestra Zum Zum', passo, disegna, misura });
+const sotto = e => { const [x, y] = Base.punto(e); return MUSICISTI.findIndex(m => Math.abs(x - m.x) <= G.cw / 2 && Math.abs(y - m.y) <= G.ch / 2); };
+Base.canvas.addEventListener('pointerdown', e => { e.preventDefault(); if (modo === 'scelta') return; const i = sotto(e); dita.set(e.pointerId, i); if (i >= 0) tocca(i); });
+Base.canvas.addEventListener('pointermove', e => { if (modo !== 'libera' || !dita.has(e.pointerId)) return; const i = sotto(e); if (i >= 0 && i !== dita.get(e.pointerId)) { dita.set(e.pointerId, i); tocca(i); } }); // scivolando si suonano tutti
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => dita.delete(e.pointerId));
+addEventListener('keydown', e => { if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || modo === 'scelta') return; const i = '12345678'.indexOf(e.key); if (i >= 0) tocca(i); });
+document.addEventListener('visibilitychange', () => { if (AC) document.hidden ? AC.suspend() : AC.resume(); });
+
+/* ===== Scelta: suonare liberamente o una canzone ===== */
+const testa = (c, n, x, y, s) => c.drawImage(FOTO[n], x - s / 2, y - s / 2, s, s);
+const stella = (c, x, y, r, f) => { c.fillStyle = f; c.beginPath(); for (let i = 0; i < 10; i++) { const q = i * Math.PI / 5 - Math.PI / 2, k = i % 2 ? r * .52 : r; c.lineTo(x + Math.cos(q) * k, y + sin(q) * k); } c.lineJoin = 'round'; c.lineWidth = r * .22; c.strokeStyle = f; c.closePath(); c.fill(); c.stroke(); };
+const occhietti = (c, x, y, d, r = 9) => { for (const q of [-d, d]) { tondo(c, x + q, y, r, INK); tondo(c, x + q + r * .3, y - r * .35, r * .35, '#fff'); } linea(c, `M${x - d * .6} ${y + d * .7}q${d * .6} ${d * .6} ${d * 1.2} 0`, INK, r * .6); };
+const FIGURE = [ // 480x300
+  c => { rr(c, 0, 0, 480, 300, 0, '#8c2f5e'); MUSICISTI.forEach((m, i) => rr(c, i * 60, 190, 56, 120, 10, m.c)); testa(c, 'leone', 95, 130, 150); testa(c, 'rana', 385, 130, 150); testa(c, 'gatto', 240, 118, 170); croma(c, 170, 48, 1.4, '#ffe45c', 1); croma(c, 316, 44, 1.4, '#fff', 0); Base.mano(c, 250, 196); },
+  c => { rr(c, 0, 0, 480, 300, 0, '#2b2c72'); for (let i = 0; i < 26; i++) tondo(c, 9 + i * 18.4, i * .618 % 1 * 300, 2 + i % 3, '#ffffffb0'); stella(c, 240, 155, 98, '#ffd84d'); occhietti(c, 240, 150, 30, 11); stella(c, 70, 80, 22, '#ffe99a'); stella(c, 410, 235, 26, '#ffe99a'); stella(c, 400, 60, 16, '#ffe99a'); },
+  c => { rr(c, 0, 0, 480, 300, 0, '#8fd8f7'); ovale(c, 240, 330, 380, 120, '#7cc653'); rr(c, 40, 118, 170, 130, 4, '#d9453d'); forma(c, 'M24 126L64 62L125 32L186 62L226 126Z', '#8f2b2b'); rr(c, 90, 168, 70, 80, 3, '#fff'); linea(c, 'M96 174L154 244M154 174L96 244', '#d9453d', 7); testa(c, 'mucca', 305, 160, 190); testa(c, 'maiale', 415, 225, 112); testa(c, 'pulcino', 215, 250, 80); },
+  c => { rr(c, 0, 0, 480, 300, 0, '#7fc7a8'); c.save(); c.translate(240, 40); c.rotate(.14); linea(c, 'M0-40V20', '#7a4a2c', 12); tondo(c, 0, 206, 24, OMBRA); forma(c, 'M0 0C62 0 66 60 72 120Q76 170 112 190H-112Q-76 170-72 120C-66 60-62 0 0 0Z', OTTONE); rr(c, -116, 180, 232, 24, 12, OMBRA); ovale(c, -36, 70, 11, 38, '#fff3c4', .15); occhietti(c, 0, 112, 26, 10); c.restore(); linea(c, 'M70 110Q50 150 70 190M42 92Q12 150 42 208M410 110Q430 150 410 190M438 92Q468 150 438 208', '#fff', 9); },
+  c => { rr(c, 0, 0, 480, 300, 0, '#4f86c9'); for (let i = 0; i < 34; i++) tondo(c, 7 + i * 14.2, i * .618 % 1 * 300, 3 + i % 4, '#fff'); ovale(c, 240, 330, 380, 90, '#fff'); for (const [x, k] of [[90, .9], [390, 1.05]]) { rr(c, x - 9, 225, 18, 40, 4, '#7a4a2c'); for (let i = 0; i < 3; i++) forma(c, `M${x} ${230 - 175 * k + i * 42}l${(34 + i * 13) * k} ${70 * k}h${-(68 + i * 26) * k}Z`, '#2f7a5a'); stella(c, x, 230 - 178 * k, 13, '#ffe45c'); } linea(c, 'M160 90Q240 40 320 90', '#d8303f', 16); for (const [x, y] of [[176, 122], [304, 122], [240, 162]]) { tondo(c, x, y, 40, OTTONE); ovale(c, x - 18, y - 22, 9, 6, '#fff3c4', -.6); occhietti(c, x, y, 14, 6); } },
+  c => { rr(c, 0, 0, 480, 300, 0, '#ffb3a0'); c.save(); c.translate(240, 160); for (let i = 0; i < 14; i++) { c.rotate(TAU / 14); rr(c, -9, -148, 18, 44, 9, i % 2 ? '#fff3b0' : '#ffd23c'); } c.restore(); tondo(c, 240, 160, 90, '#ffd84d'); occhietti(c, 240, 150, 34, 12); croma(c, 70, 80, 1.7, '#e5484d', 1); croma(c, 410, 90, 1.7, '#3b8fe8', 0); croma(c, 80, 235, 1.5, '#5cb84a', 0); croma(c, 400, 240, 1.5, '#8a63e6', 1); },
+];
+$('carte').innerHTML = ['Suona come vuoi', ...CANZONI.map(k => k.nome)].map((n, i) => `<button${i ? '' : ' class="libera"'}><canvas width="480" height="300"></canvas>${n}</button>`).join('');
+// l'ordine delle figure segue: libera, Brilla, Fattoria, Fra Martino, Din din din, Inno
+[...$('carte').children].forEach((b, i) => { b.onclick = () => pronte.then(() => comincia(i - 1)); });
+function stelle() { [...$('carte').children].forEach((b, i) => { if (fatti.includes(i - 1) && !b.querySelector('svg')) b.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" fill="#ffd84d" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.500l2.900 6 6.600.9-4.800 4.600 1.200 6.500L12 17.300 6.100 20.500l1.200-6.500L2.500 9.400l6.600-.9z"/></svg>'); }); }
+pronte.then(() => [...$('carte').querySelectorAll('canvas')].forEach((v, i) => FIGURE[i](v.getContext('2d')))); scegli();
+</script>
+</body>
+</html>

@@ -11,4 +11,5 @@ const GIOCHI = [
   'coccode',
   'aeroplanini',
   'puzzle-magico',
+  'orchestra-animali',
 ];
