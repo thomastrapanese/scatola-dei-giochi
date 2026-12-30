@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Colora Colora</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&display=swap">
+</head>
+<body>
+<div id="scelta"></div>
+<div id="tavolozza" hidden><div id="tinte"></div><button id="magia" aria-label="Fai prendere vita al disegno"></button></div>
+<script src="../../shell/plugin.js"></script>
+<script src="../../shell/base.js"></script>
+<style>
+#scelta{position:fixed;inset:0;z-index:2;overflow:auto;background:#d3f0ec;display:grid;gap:14px;padding:14px;place-content:safe center;grid-template-columns:repeat(3,min(29vw,(100vh - 64px)/2 - 14px))}
+#scelta button{position:relative;background:#fff;border-radius:22px;padding:7px;box-shadow:0 7px 0 #1fa7a066;transition:transform .15s}
+#scelta button:active{transform:scale(.96)}
+#scelta canvas{position:static;width:100%;height:auto;border-radius:16px;touch-action:manipulation}
+#scelta svg{position:absolute;right:-5px;top:-7px;width:44px;color:#d98a00}
+@media(orientation:portrait){#scelta{grid-template-columns:repeat(2,min(44vw,(100vh - 90px)/3 - 14px))}}
+#tavolozza{position:fixed;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(var(--b)*.16);pointer-events:none}
+#tavolozza button{pointer-events:auto}
+#tinte{display:grid;gap:calc(var(--b)*.12);grid-template-columns:repeat(var(--n),var(--b))}
+#tinte button{width:var(--b);height:var(--b);border-radius:50%;border:calc(var(--b)*.07) solid #fff;box-shadow:0 4px 0 #0003;display:grid;place-items:center;overflow:hidden;color:#22304a;background:#fff;transition:transform .15s}
+#tinte button[aria-pressed=true]{transform:scale(1.12);border-color:#22304a}
+#tinte svg{width:78%}
+#tinte canvas{position:static;width:100%;height:100%;border-radius:50%;pointer-events:none}
+#magia{position:relative;overflow:hidden;height:calc(var(--b)*1.05);width:calc(var(--b)*2.6);border-radius:calc(var(--b)*.4);background:#fff8;color:#1fa7a0;display:grid;place-items:center;transition:background .3s}
+#magia svg{position:relative;width:auto;height:72%}
+#magia::before{content:"";position:absolute;inset:0 auto 0 0;width:calc(var(--p)*100%);background:#1fa7a044;transition:width .4s}
+#magia:not(:disabled){background:#ff7a3d;color:#fff;box-shadow:0 7px 0 #b84a18;animation:pulsa 1s infinite}
+#magia:not(:disabled)::before{display:none}
+#magia:disabled{cursor:default}
+@keyframes pulsa{50%{transform:scale(1.09)}}
+@media(prefers-reduced-motion:reduce){#scelta button,#tinte button,#magia,#magia::before{transition:none;animation:none!important}}
+</style>
+<script>
+/* Si tocca un colore e poi una parte del disegno. Quando è tutto colorato, la bacchetta gli fa prendere vita. */
+
+/* ===== Cose facili da cambiare ===== */
+const COLORI = { rosso: '#f0433a', arancione: '#ff9330', giallo: '#ffd93b', 'verde chiaro': '#9bdc4e', verde: '#2fa85a', azzurro: '#62c8f5', blu: '#3565d8', viola: '#9355dc', rosa: '#ff86b8', pesca: '#ffcfa6', marrone: '#96603a', grigio: '#98a3b5', arcobaleno: '*', puntini: '*', stelline: '*' };
+const VELOCE = .5;     // secondi per riempire una parte
+const TOLLERANZA = 15; // quanto si può mancare una parte piccola, in pixel dello schermo
+const AIUTO = 6;       // secondi prima che la manina indichi una parte bianca
+
+const { tondo, ovale, nota, icona } = Base, $ = id => document.getElementById(id), INK = '#22304a', TAU = Math.PI * 2, D = 600, sin = Math.sin;
+const lim = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), dolce = t => t * t * (3 - 2 * t);
+const rnd = i => { const s = sin(i * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
+const rr = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
+function stella(c, x, y, r, f, a = 0) { c.fillStyle = f; c.beginPath(); for (let i = 0; i < 10; i++) { const q = a - Math.PI / 2 + i * Math.PI / 5, k = i % 2 ? r * .5 : r; c.lineTo(x + Math.cos(q) * k, y + sin(q) * k); } c.closePath(); c.fill(); }
+function cuore(c, x, y, k, f) { c.save(); c.translate(x, y); c.scale(k, k); c.fillStyle = f; c.fill(new Path2D(CUORE)); c.restore(); }
+const CUORE = 'M0 12C-26-6-14-22 0-10C14-22 26-6 0 12Z';
+
+/* ===== Forme: un foglio 600x600, solo comandi assoluti M L Q C Z così si possono specchiare ===== */
+const E = (x, y, a, b = a) => { const p = a * .5523, q = b * .5523; return `M${x - a} ${y}C${x - a} ${y - q} ${x - p} ${y - b} ${x} ${y - b}C${x + p} ${y - b} ${x + a} ${y - q} ${x + a} ${y}C${x + a} ${y + q} ${x + p} ${y + b} ${x} ${y + b}C${x - p} ${y + b} ${x - a} ${y + q} ${x - a} ${y}Z`; };
+const R = (x, y, w, h, r) => `M${x + r} ${y}L${x + w - r} ${y}Q${x + w} ${y} ${x + w} ${y + r}L${x + w} ${y + h - r}Q${x + w} ${y + h} ${x + w - r} ${y + h}L${x + r} ${y + h}Q${x} ${y + h} ${x} ${y + h - r}L${x} ${y + r}Q${x} ${y} ${x + r} ${y}Z`;
+const S = d => { let x = true; return d.replace(/-?\d+(\.\d+)?/g, n => { const v = x ? D - n : n; x = !x; return ' ' + v; }); }; // specchio
+const z = (zona, d, g = '') => ({ zona, d, g }), l = (d, g = '', w = 6, f = INK) => ({ l: d, g, w, f }), o = (x, y, r, g = '') => ({ o: [x, y, r], g }), n = (d, f, g = '') => ({ n: d, f, g });
+const FONDO = R(-5, -5, 610, 610, 0), guance = (x, y, g = '') => n(E(x, y, 15, 11) + S(E(x, y, 15, 11)), '#ff6f8a66', g);
+const petali = (x, y, r) => Array.from({ length: 6 }, (_, i) => E(x + Math.cos(i * TAU / 6) * r, y + sin(i * TAU / 6) * r, r * .68)).join('');
+const astro = (x, y, r) => 'M' + Array.from({ length: 10 }, (_, i) => { const a = -Math.PI / 2 + i * Math.PI / 5, k = i % 2 ? r * .55 : r; return (x + Math.cos(a) * k).toFixed(1) + ' ' + (y + sin(a) * k).toFixed(1); }).join('L') + 'Z';
+
+/* ===== I disegni. Le parti con la stessa zona si colorano insieme; muovi[gruppo](t) = [perno x, perno y, rotazione, dx, dy, scala x, scala y].
+   I gruppi che cominciano con _ non seguono il movimento di tutta la figura ===== */
+const DISEGNI = [
+  { nome: 'Drago', parti: [
+    z('cielo', FONDO, '_'), z('prato', 'M-10 480Q150 420 310 470Q460 510 610 450L610 610L-10 610Z', '_'),
+    z('ali', 'M225 370Q160 210 30 220Q66 270 46 330Q92 316 104 376Q148 352 205 440Z', 'ali'), z('ali', S('M225 370Q160 210 30 220Q66 270 46 330Q92 316 104 376Q148 352 205 440Z'), 'ali'),
+    z('coda', 'M375 460Q490 540 492 420L536 420Q545 590 360 545Z', 'coda'), z('punta', 'M464 428L514 340L566 428Z', 'coda'),
+    z('corpo', E(300, 430, 118, 118)), z('pancia', E(300, 448, 72, 86)), l('M240 420Q300 436 360 420M232 456Q300 472 368 456M242 492Q300 506 358 492', '', 5),
+    z('piedi', E(222, 540, 58, 30) + S(E(222, 540, 58, 30))), z('corpo', E(196, 400, 26, 44), 'bs'), z('corpo', E(404, 400, 26, 44), 'bd'),
+    z('corna', 'M218 142Q160 110 176 44Q226 66 258 116Z', 'testa'), z('corna', S('M218 142Q160 110 176 44Q226 66 258 116Z'), 'testa'), z('cresta', 'M256 120L276 62L298 96L318 40L334 98L352 76L356 124Z', 'testa'),
+    z('testa', E(300, 210, 124, 104), 'testa'), z('muso', E(300, 262, 88, 50), 'testa'), l('M268 244L268 246M332 244L332 246', 'testa', 11), l('M277 286L287 304L298 289', 'testa', 5), n('M276 285L286 305L298 290Z', '#fff', 'testa'), l('M256 274Q300 304 344 274', 'testa'), o(250, 184, 25, 'testa'), o(350, 184, 25, 'testa')],
+    muovi: { '': t => [300, 560, 0, 0, -Math.abs(sin(t * 3)) * 34, 1, 1], ali: t => [300, 400, 0, 0, sin(t * 9) * 8, .86 + sin(t * 9) * .16, 1], coda: t => [380, 500, sin(t * 4) * .14], testa: t => [300, 310, sin(t * 2) * .09], bs: t => [205, 370, .5 + sin(t * 9) * .5], bd: t => [395, 370, -.5 - sin(t * 9) * .5] },
+    sopra(c, t) { for (let i = 0; i < 7; i++) { const u = (t * .45 + i / 7) % 1; c.globalAlpha = 1 - u; cuore(c, 300 + (i % 2 ? 1 : -1) * (40 + u * 190), 250 - u * 200 + sin(t * 3 + i) * 12, 1.1 + u, ['#ff5f86', '#ff9330', '#ffd93b'][i % 3]); } } },
+  { nome: 'Dinosauro', parti: [
+    z('cielo', FONDO, '_'), z('sole', E(290, 92, 54), '_sole'), z('vulcano', 'M-20 420L74 200L156 200L262 420Z', '_'), z('lava', 'M70 196L160 196L182 256Q160 292 142 252Q126 316 108 258Q84 290 56 246Z', '_'), z('prato', 'M-10 440Q200 390 610 430L610 610L-10 610Z', '_'),
+    z('zampe', R(232, 430, 58, 106, 20), 'z1'), z('zampe', R(392, 430, 58, 106, 20), 'z2'),
+    z('punte', 'M196 340L196 262L246 306L262 238L302 292L330 236L356 296L396 252L400 340Z'), z('coda', 'M250 330Q140 400 26 318Q56 470 240 454Z', 'coda'),
+    z('collo', 'M352 330Q414 262 398 180Q388 84 474 80Q572 80 572 140Q570 188 500 190Q484 192 484 214Q490 340 424 430Z', 'testa'), o(462, 122, 20, 'testa'), l('M512 160Q536 164 552 148', 'testa'), l('M546 112L547 113', 'testa', 10), n(E(496, 152, 13, 9), '#ff6f8a66', 'testa'),
+    z('corpo', E(312, 382, 138, 92)), z('macchie', E(250, 362, 30, 25) + E(328, 334, 27, 22) + E(384, 392, 28, 24) + E(302, 420, 24, 20)),
+    z('zampe', R(196, 440, 62, 112, 22), 'z2'), z('zampe', R(350, 440, 62, 112, 22), 'z1'), l('M212 548L212 549M228 550L228 551M244 548L244 549', 'z2', 8), l('M366 548L366 549M382 550L382 551M398 548L398 549', 'z1', 8)],
+    muovi: { '': t => [312, 540, 0, sin(t * 1.1) * 34, -Math.abs(sin(t * 5)) * 12], testa: t => [410, 380, sin(t * 2.5) * .1], coda: t => [230, 400, sin(t * 3.4) * .16], z1: t => [310, 440, sin(t * 5) * .14], z2: t => [310, 440, -sin(t * 5) * .14], _sole: t => [290, 92, t * .4, 0, 0, 1 + sin(t * 4) * .07, 1 + sin(t * 4) * .07] },
+    dietro(c, t) { for (let i = 0; i < 12; i++) { const u = (t * .7 + i / 12) % 1, v = (rnd(i) - .5) * 230; tondo(c, 114 + v * u, 200 - 260 * u + 330 * u * u, 13 - u * 6, ['#ff5a36', '#ffb02e', '#ffd93b'][i % 3]); } } },
+  { nome: 'Sirena', parti: [
+    z('mare', FONDO, '_'), z('sabbia', 'M-10 530Q150 490 320 530Q470 560 610 510L610 610L-10 610Z', '_'), z('stella', astro(508, 520, 58), '_stella'), o(494, 514, 9, '_stella'), o(522, 514, 9, '_stella'), l('M498 532Q508 542 518 532', '_stella', 4),
+    z('capelli', 'M300 66Q150 62 158 220Q160 320 112 384Q190 412 236 350L364 350Q410 412 488 384Q440 320 442 220Q450 62 300 66Z', 'chioma'),
+    z('pinna', 'M300 520Q226 476 176 548Q240 588 300 556Q360 588 424 548Q374 476 300 520Z', 'coda'), z('coda', 'M236 384Q300 410 364 384Q386 460 330 530L270 530Q214 460 236 384Z', 'coda'), l('M262 432Q281 452 300 432Q319 452 338 432M262 466Q281 486 300 466Q319 486 338 466', 'coda', 5),
+    z('pelle', 'M244 306Q190 366 136 304Q116 280 138 266Q156 258 172 282Q200 318 236 284Z', 'bs'), z('pelle', S('M244 306Q190 366 136 304Q116 280 138 266Q156 258 172 282Q200 318 236 284Z'), 'bd'),
+    z('pelle', 'M274 250L326 250L328 290Q374 288 368 340L360 396Q300 420 240 396L232 340Q226 288 272 290Z'), z('conchiglie', E(268, 340, 32, 27) + S(E(268, 340, 32, 27))), l('M268 330L268 352M254 334L260 352M282 334L276 352M332 330L332 352M318 334L324 352M346 334L340 352', '', 4),
+    z('pelle', E(300, 196, 94, 88), 'testa'), z('capelli', 'M204 214Q196 98 300 94Q404 98 396 214Q356 188 338 134Q286 200 204 214Z', 'testa'), z('corona', 'M244 104L230 38L272 68L300 24L328 68L370 38L356 104Q300 84 244 104Z', 'testa'), o(262, 212, 17, 'testa'), o(338, 212, 17, 'testa'), guance(236, 242, 'testa'), l('M280 246Q300 264 320 246', 'testa'),
+    z('pesce', 'M46 466L10 430L14 502Z' + E(88, 466, 54, 36), '_pesce'), o(112, 458, 11, '_pesce'), l('M112 480Q120 484 128 478', '_pesce', 4)],
+    muovi: { '': t => [300, 400, sin(t * 1.6) * .05, sin(t * .9) * 26, sin(t * 2) * 18], coda: t => [300, 390, sin(t * 3.4) * .13], bs: t => [240, 295, sin(t * 6) * .2], bd: t => [360, 295, -sin(t * 6 + 1) * .2], chioma: t => [300, 100, sin(t * 2.2) * .05], testa: t => [300, 280, sin(t * 2.4) * .05], _pesce: t => [80, 466, sin(t * 3) * .1, sin(t * 1.3) * 40 + 24, sin(t * 2.6) * 26], _stella: t => [508, 520, sin(t * 4) * .22, 0, -Math.abs(sin(t * 4)) * 16] },
+    sopra(c, t) { c.lineWidth = 4; c.strokeStyle = '#ffffff'; for (let i = 0; i < 14; i++) { const y = 600 - (t * (70 + rnd(i) * 60) + rnd(i + 9) * 640) % 640, x = rnd(i + 20) * D + sin(t * 2 + i) * 10; c.fillStyle = '#ffffff44'; c.beginPath(); c.arc(x, y, 7 + rnd(i) * 11, 0, TAU); c.fill(); c.stroke(); } } },
+  { nome: 'Robot', parti: [
+    z('muro', FONDO, '_'), z('pavimento', 'M-10 500L610 500L610 610L-10 610Z', '_'),
+    z('gambe', R(222, 460, 50, 84, 10), 'g1'), z('scarpe', 'M190 568Q186 518 246 518Q302 518 300 568Z', 'g1'), z('gambe', R(328, 460, 50, 84, 10), 'g2'), z('scarpe', S('M190 568Q186 518 246 518Q302 518 300 568Z'), 'g2'),
+    z('braccia', 'M196 306Q104 316 88 412L138 418Q146 366 196 362Z', 'bs'), z('mani', E(110, 438, 38), 'bs'), z('braccia', S('M196 306Q104 316 88 412L138 418Q146 366 196 362Z'), 'bd'), z('mani', E(490, 438, 38), 'bd'),
+    n(R(272, 250, 56, 50, 4), INK), z('corpo', R(180, 288, 240, 196, 38)), z('pannello', R(216, 316, 168, 124, 24)), z('cuore', 'M300 424C196 356 244 296 300 346C356 296 404 356 300 424Z', 'cuore'), l('M232 462L233 462M266 462L267 462M334 462L335 462M368 462L369 462', '', 15),
+    l('M300 130L300 84', 'testa', 9), z('antenna', E(300, 56, 34), 'testa'), z('orecchie', R(148, 158, 50, 78, 16), 'testa'), z('orecchie', R(402, 158, 50, 78, 16), 'testa'), z('testa', R(186, 112, 228, 158, 46), 'testa'), z('viso', R(214, 138, 172, 106, 34), 'testa'), o(262, 180, 21, 'testa'), o(338, 180, 21, 'testa'), l('M272 216Q300 236 328 216', 'testa')],
+    muovi: { '': t => [300, 560, sin(t * 4) * .05, sin(t * 2) * 26, -Math.abs(sin(t * 4)) * 10], testa: t => [300, 270, sin(t * 4 + 1) * .1, 0, -Math.abs(sin(t * 8)) * 6], bs: t => [190, 330, .5 + sin(t * 4) * .6], bd: t => [410, 330, -.5 + sin(t * 4) * .6], g1: t => [246, 470, 0, 0, -Math.max(0, sin(t * 4)) * 24], g2: t => [354, 470, 0, 0, -Math.max(0, -sin(t * 4)) * 24], cuore: t => [300, 366, 0, 0, 0, 1 + sin(t * 8) * .1, 1 + sin(t * 8) * .1] },
+    sopra(c, t) { for (let i = 0; i < 8; i++) { const u = (t * .4 + i / 8) % 1, x = (i % 2 ? 470 : 130) + (i % 2 ? 1 : -1) * u * 90 + sin(t * 4 + i) * 12, y = 330 - u * 300, f = ['#f0433a', '#3565d8', '#2fa85a', '#9355dc'][i % 4]; c.globalAlpha = 1 - u; ovale(c, x, y, 15, 11, f, -.4); c.strokeStyle = f; c.lineWidth = 6; c.lineCap = 'round'; c.beginPath(); c.moveTo(x + 12, y - 4); c.lineTo(x + 12, y - 48); c.quadraticCurveTo(x + 32, y - 40, x + 30, y - 22); c.stroke(); } } },
+  { nome: 'Farfalla', parti: [
+    z('cielo', FONDO, '_'), z('prato', 'M-10 510Q160 460 310 500Q450 530 610 480L610 610L-10 610Z', '_'),
+    l('M92 540L92 610M508 546L508 610', '_', 9), z('petali', petali(92, 524, 34), '_f1'), z('petali', petali(508, 528, 34), '_f2'), z('bottoni', E(92, 524, 24), '_f1'), z('bottoni', E(508, 528, 24), '_f2'),
+    ...[d => d, S].flatMap(m => [z('ali sotto', m('M288 300Q110 296 100 392Q104 486 194 474Q272 456 292 344Z'), 'ali'), z('ali sopra', m('M290 286Q264 90 124 74Q18 78 38 196Q62 306 290 306Z'), 'ali'), z('cerchi', m(E(128, 172, 48)), 'ali'), z('gocce', m(E(218, 226, 28, 34)), 'ali'), z('lune', m(E(184, 398, 38, 34)), 'ali')]),
+    l('M284 166Q270 110 226 104M316 166Q330 110 374 104', '', 7), n(E(224, 104, 12) + E(376, 104, 12), INK), z('corpo', E(300, 332, 32, 112)), l('M272 300Q300 314 328 300M269 340Q300 354 331 340M274 382Q300 396 326 382', '', 5), z('testa', E(300, 206, 58, 54)), o(279, 200, 14), o(321, 200, 14), guance(262, 222), l('M284 226Q300 240 316 226', '', 5)],
+    muovi: { '': t => [300, 300, sin(t * 1.4) * .12, sin(t * 1.1) * 48, sin(t * 2.2) * 26 - 12, .92, .92], ali: t => [300, 300, 0, 0, 0, .72 + sin(t * 9) * .28, 1], _f1: t => [92, 610, sin(t * 2.4) * .12], _f2: t => [508, 610, sin(t * 2.4 + 1) * .12] },
+    sopra(c, t) { for (let i = 0; i < 16; i++) { const u = (t * .5 + i / 16) % 1; c.globalAlpha = sin(u * Math.PI); stella(c, rnd(i) * D, rnd(i + 30) * 440 + u * 60, 8 + rnd(i + 7) * 12, ['#ffd93b', '#fff', '#ff86b8'][i % 3], t + i); } } },
+  { nome: 'Castello', parti: [
+    z('cielo', FONDO, '_'), z('nuvole', E(66, 78, 60, 28) + E(48, 58, 30) + E(86, 52, 34), '_n1'), z('nuvole', E(536, 150, 58, 26) + E(522, 130, 28) + E(556, 126, 32), '_n2'), z('prato', 'M-10 480Q150 440 310 460Q470 440 610 480L610 610L-10 610Z', '_'), z('strada', 'M250 500L350 500Q376 560 440 610L160 610Q224 560 250 500Z', '_'),
+    z('torri', R(248, 168, 104, 150, 4)), z('tetti', 'M226 176L300 48L374 176Z'), z('finestre', 'M276 252L276 214Q300 180 324 214L324 252Z'),
+    l('M142 124L142 52', '', 7), z('bandiere', 'M145 54Q176 42 214 66Q178 80 145 98Z', 'b1'), l('M458 124L458 52', '', 7), z('bandiere', 'M461 54Q492 42 530 66Q494 80 461 98Z', 'b2'),
+    z('torri', R(88, 238, 108, 282, 4)), z('torri', R(404, 238, 108, 282, 4)), z('tetti', 'M64 246L142 112L220 246Z'), z('tetti', S('M64 246L142 112L220 246Z')), z('finestre', 'M118 336L118 296Q142 262 166 296L166 336Z' + S('M118 336L118 296Q142 262 166 296L166 336Z')),
+    z('muro', 'M184 522L184 270L226 270L226 300L268 300L268 270L332 270L332 300L374 300L374 270L416 270L416 522Z'), o(252, 352, 24), o(348, 352, 24), guance(222, 388), z('porta', 'M248 522L248 452Q250 398 300 396Q350 398 352 452L352 522Z', 'porta'), l('M300 398L300 520M282 466L282 467M318 466L318 467', 'porta', 7)],
+    muovi: { '': t => [300, 522, sin(t * 3) * .025, 0, 0, 1 - sin(t * 6) * .03, 1 + sin(t * 6) * .05], b1: t => [145, 76, sin(t * 7) * .16, 0, 0, 1 + sin(t * 9) * .1, 1], b2: t => [461, 76, sin(t * 7 + 1) * .16, 0, 0, 1 + sin(t * 9 + 1) * .1, 1], porta: t => [300, 522, 0, 0, 0, 1, 1 + sin(t * 6) * .06], _n1: t => [0, 0, 0, sin(t * .7) * 50 + 20], _n2: t => [0, 0, 0, -sin(t * .8) * 44] },
+    dietro(c, t) { for (let j = 0; j < 4; j++) { const u = (t * .6 + j / 4) % 1, k = Math.floor(t * .6 + j / 4) * 4 + j, x = 60 + rnd(k) * 480, y = 40 + rnd(k + 50) * 160; c.globalAlpha = 1 - u; for (let i = 0; i < 10; i++) stella(c, x + Math.cos(i * TAU / 10) * u * 100, y + sin(i * TAU / 10) * u * 100, 11, ['#ff5f86', '#ffd93b', '#62c8f5', '#b58af5'][k % 4], t); } } },
+];
+/* misure di ogni parte, zona per zona */
+const misuratore = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); misuratore.style.cssText = 'position:absolute;width:0;height:0;visibility:hidden'; document.body.append(misuratore);
+const riquadro = d => { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); misuratore.append(p); const b = p.getBBox(); p.remove(); return b; };
+for (const d of DISEGNI) { d.zone = [...new Set(d.parti.filter(p => p.zona).map(p => p.zona))]; for (const p of d.parti) { p.p = new Path2D(p.d || p.l || p.n || ''); if (p.zona) p.b = riquadro(p.d); } }
+misuratore.remove();
+function mappa(d) { // di chi è ogni quadratino del foglio, quanto è grande ogni zona e il suo punto più interno
+  if (d.map) return; const N = 100, q = D / N, c = document.createElement('canvas').getContext('2d'), Z = d.parti.filter(p => p.zona).reverse(), m = d.map = new Int8Array(N * N), t = new Float32Array(N * N); d.area = d.zone.map(() => 0); d.cuore = d.zone.map(() => [0, 0, 0]);
+  for (let i = 0; i < N * N; i++) { const p = Z.find(p => c.isPointInPath(p.p, (i % N + .5) * q, ((i / N | 0) + .5) * q)); m[i] = d.zone.indexOf(p.zona); d.area[m[i]]++; }
+  const uguale = (i, x, y, a, b) => x + a >= 0 && x + a < N && y + b >= 0 && y + b < N && m[i + a + b * N] === m[i] ? t[i + a + b * N] + 1 : 1;
+  for (let i = 0; i < N * N; i++) { const x = i % N, y = i / N | 0; t[i] = Math.min(uguale(i, x, y, -1, 0), uguale(i, x, y, 0, -1), uguale(i, x, y, -1, -1), uguale(i, x, y, 1, -1)); }
+  for (let i = N * N - 1; i >= 0; i--) { const x = i % N, y = i / N | 0; t[i] = Math.min(t[i], uguale(i, x, y, 1, 0), uguale(i, x, y, 0, 1), uguale(i, x, y, 1, 1), uguale(i, x, y, -1, 1)); const k = d.cuore[m[i]]; if (t[i] > k[2]) d.cuore[m[i]] = [(x + .5) * q, (y + .5) * q, t[i]]; }
+}
+
+/* ===== Colori e riempimenti speciali ===== */
+const ARCO = ['#ff5a5a', '#ff9f40', '#ffe04a', '#6fd36a', '#58b8f5', '#a673e8'];
+const trama = (l, f) => { const v = document.createElement('canvas'); v.width = v.height = l * 3; const c = v.getContext('2d'); c.scale(3, 3); f(c); const p = c.createPattern(v, 'repeat'); p.setTransform(new DOMMatrix().scale(1 / 3)); return p; };
+const TRAME = {
+  puntini: trama(44, c => { c.fillStyle = '#ff6fa5'; c.fillRect(0, 0, 44, 44); for (const [x, y] of [[11, 11], [33, 33]]) tondo(c, x, y, 7.5, '#fff'); }),
+  stelline: trama(60, c => { c.fillStyle = '#4a3fb0'; c.fillRect(0, 0, 60, 60); stella(c, 16, 17, 12, '#ffe04a'); stella(c, 45, 46, 9, '#fff3a8', .4); }),
+};
+function stile(c, nome, b) {
+  if (!nome) return '#fff'; if (TRAME[nome]) return TRAME[nome]; if (nome !== 'arcobaleno') return COLORI[nome] || '#fff';
+  const g = c.createLinearGradient(b.x, b.y, b.x + b.width * .5, b.y + b.height); ARCO.forEach((f, i) => { g.addColorStop(i / 6, f); g.addColorStop((i + 1) / 6, f); }); return g;
+}
+
+/* ===== Stato ===== */
+const KEY = 'coloramagico-1', NOMI = Object.keys(COLORI);
+let opere = {}, quale = 0, modo = 'scelta', T = 0, mt = 0, vita = 0, fermo = 0, attesa = 0, tinta = 'rosso', provato = false, onde = {}, gocce = [], F = { x: 0, y: 0, l: 600 };
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.opere && typeof s.opere === 'object') opere = s.opere; } catch (e) { }
+const salva = () => { try { localStorage.setItem(KEY, JSON.stringify({ opere })); } catch (e) { } };
+const dis = () => DISEGNI[quale], opera = d => opere[d.nome] = opere[d.nome] || {}, fatte = d => d.zone.filter(k => COLORI[(opere[d.nome] || {})[k]]).length;
+
+/* ===== Disegnare ===== */
+function sposta(c, m, s) { const [px, py, a = 0, dx = 0, dy = 0, sx = 1, sy = 1] = m; c.translate(px + dx * s, py + dy * s); c.rotate(a * s); c.scale(1 + (sx - 1) * s, 1 + (sy - 1) * s); c.translate(-px, -py); }
+function figura(c, d, t = 0) { // t = 0: disegno fermo
+  const col = opere[d.nome] || {}, s = Math.min(1, t), attive = d === dis() ? onde : {}; c.lineJoin = c.lineCap = 'round'; let sfondo = true;
+  for (const p of d.parti) {
+    if (sfondo && p.g[0] !== '_' ) { sfondo = false; if (t && d.dietro) { c.save(); d.dietro(c, t); c.restore(); } }
+    c.save(); if (t) { if (p.g[0] !== '_') sposta(c, d.muovi[''](t), s); if (p.g && d.muovi[p.g]) sposta(c, d.muovi[p.g](t), s); }
+    if (p.zona) {
+      const w = attive[p.zona]; c.lineWidth = 12; c.strokeStyle = INK; c.stroke(p.p); c.fillStyle = stile(c, w ? w.da : col[p.zona], p.b); c.fill(p.p);
+      if (w) { c.clip(p.p); c.fillStyle = stile(c, w.a, p.b); c.beginPath(); c.arc(w.x, w.y, Math.max(0, w.r * dolce(w.t)), 0, TAU); c.fill(); }
+    } else if (p.l) { c.lineWidth = p.w; c.strokeStyle = p.f; c.stroke(p.p); } else if (p.n) { c.fillStyle = p.f; c.fill(p.p); }
+    else { const [x, y, r] = p.o, chiuso = t && t % 2.6 < .16 ? .12 : 1; ovale(c, x, y, r, r * chiuso + 2, INK); ovale(c, x, y, r - 3.5, Math.max(1, (r - 3.5) * chiuso), '#fff'); if (chiuso === 1) { tondo(c, x + r * .08, y + r * .1, r * .6, INK); tondo(c, x + r * .3, y - r * .18, r * .22, '#fff'); } }
+    c.restore();
+  }
+  if (t && d.sopra) { c.save(); d.sopra(c, t); c.restore(); }
+}
+function foglio(c, x, y, l, t) { rr(c, x - 10, y - 5, l + 20, l + 22, 26, '#12736e'); rr(c, x - 10, y - 10, l + 20, l + 20, 26, '#fff'); c.save(); c.beginPath(); c.roundRect(x, y, l, l, 18); c.clip(); c.translate(x, y); c.scale(l / D, l / D); figura(c, dis(), t); c.restore(); }
+
+/* ===== Colorare ===== */
+function zonaIn(x, y) { // la parte toccata; se c'è una parte piccola a un soffio dal dito, vince lei
+  const d = dis(), N = 100, q = D / N; if (x < 0 || y < 0 || x >= D || y >= D) return -1;
+  const c = figura.prova = figura.prova || document.createElement('canvas').getContext('2d'), sotto = d.parti.filter(p => p.zona).reverse().find(p => c.isPointInPath(p.p, x, y)), k = d.zone.indexOf(sotto.zona), piccola = i => d.area[i] < 260 || d.cuore[i][2] < 4;
+  if (piccola(k)) return k; let r = Math.min(lim(TOLLERANZA * D * Base.w / F.l / innerWidth, 10, 40), d.cuore[k][2] * q * .5), v = k; // mai oltre metà della parte toccata, che deve restare raggiungibile
+  for (let i = 0; i < N * N; i++) if (piccola(d.map[i])) { const e = Math.hypot((i % N + .5) * q - x, ((i / N | 0) + .5) * q - y); if (e < r) { r = e; v = d.map[i]; } }
+  return v;
+}
+function colora(x, y, solo) {
+  const d = dis(), k = d.zone[zonaIn(x, y)]; if (!k) return false; const op = opera(d), nuovo = tinta === 'gomma' ? undefined : tinta; if (op[k] === nuovo || (solo && op[k])) return false;
+  const prima = fatte(d); if (!Base.calmo) { const r = Math.max(...d.parti.filter(p => p.zona === k).flatMap(({ b }) => [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]]).map(([a, b]) => Math.hypot(a - x, b - y))); onde[k] = { da: op[k], a: nuovo, x, y, r: r + 10, t: 0 }; }
+  if (nuovo) op[k] = nuovo; else delete op[k]; salva(); provato = true;
+  if (nuovo) { nota([262, 294, 330, 349, 392, 440, 494, 523, 587, 659, 698, 784, 880, 988, 1047][NOMI.indexOf(nuovo)], .22); nota(200, .16, 0, 'sine', .14, 420); if (!Base.calmo) for (let i = 0; i < 9; i++) { const a = Math.random() * TAU, v = 80 + Math.random() * 160; gocce.push({ x: F.x + x * F.l / D, y: F.y + y * F.l / D, vx: Math.cos(a) * v, vy: sin(a) * v - 60, r: 4 + Math.random() * 6, l: 1, f: COLORI[nuovo] === '*' ? ARCO[i % 6] : COLORI[nuovo] }); } } else nota(420, .2, 0, 'sine', .12, 220);
+  conta(); if (prima < d.zone.length && fatte(d) === d.zone.length) [659, 784, 1047].forEach((f, i) => nota(f, .22, .2 + i * .1)); return true;
+}
+function conta() { const d = dis(), n = fatte(d); $('magia').disabled = n < d.zone.length; $('magia').style.setProperty('--p', n / d.zone.length); }
+
+/* ===== Schermate ===== */
+function comincia(i) {
+  quale = i; mappa(dis()); modo = 'colora'; mt = vita = fermo = 0; onde = {}; gocce = []; $('scelta').hidden = $('fine').hidden = true; $('tavolozza').hidden = false; conta(); disponi(); nota(523, .15); nota(784, .2, .1);
+  if (window.Shell) Shell.indietro(scegli, 'Scegli un altro disegno');
+}
+function scegli() { modo = 'scelta'; onde = {}; $('fine').hidden = $('tavolozza').hidden = true; $('scelta').hidden = false; if (window.Shell) Shell.indietro(null); galleria(); }
+function prendiVita() {
+  if (modo !== 'colora' || fatte(dis()) < dis().zone.length) return; modo = 'vivo'; mt = vita = 0; onde = {}; $('tavolozza').hidden = true; Base.fanfara(); clearTimeout(attesa);
+  attesa = setTimeout(() => { if (modo === 'vivo') Base.fine(() => comincia((quale + 1) % DISEGNI.length)); }, 4200);
+}
+function disponi() { // foglio e tavolozza affiancati, oppure uno sopra l'altro
+  if (modo === 'scelta') return; const w = Base.w, h = Base.h, m = 22, largo = w > h, u = innerWidth / w, n = NOMI.length + 1; let x, y, a, b;
+  if (largo) { F.l = Math.min(h - m * 2, w - m * 3 - 330); F.x = m; F.y = (h - F.l) / 2; x = F.x + F.l + m; y = m; a = w - x - m; b = h - m * 2; }
+  else { F.l = Math.min(w - m * 2, h - m * 3 - 330); F.x = (w - F.l) / 2; F.y = m; x = m; y = F.y + F.l + m + 6; a = w - m * 2; b = h - y - m; }
+  let c = 4, k = 0; for (const q of [4, 5, 6, 8]) { const s = Math.min(a / (q * 1.12), b / (Math.ceil(n / q) * 1.12 + 1.35), 108); if (s > k) { k = s; c = q; } }
+  const s = $('tavolozza').style; s.left = x * u + 'px'; s.top = y * u + 'px'; s.width = a * u + 'px'; s.height = b * u + 'px'; s.setProperty('--b', k * u + 'px'); s.setProperty('--n', c);
+}
+Base.avvia({ titolo: 'Colora Colora', passo, disegna, misura: disponi });
+const foglioXY = e => { const [x, y] = Base.punto(e); return [(x - F.x) * D / F.l, (y - F.y) * D / F.l]; }, giu = new Set();
+Base.canvas.addEventListener('pointerdown', e => { e.preventDefault(); if (modo !== 'colora') return; fermo = 0; giu.add(e.pointerId); colora(...foglioXY(e)); });
+Base.canvas.addEventListener('pointermove', e => { if (modo === 'colora' && giu.has(e.pointerId) && tinta !== 'gomma') colora(...foglioXY(e), true); }); // strisciando si riempiono solo le parti ancora bianche
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, e => giu.delete(e.pointerId));
+
+function passo(dt) {
+  if (modo === 'scelta') return; T += dt; mt += dt; fermo += dt;
+  for (const k in onde) if ((onde[k].t += dt / VELOCE) >= 1) delete onde[k];
+  for (const b of gocce) { b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 500 * dt; b.l -= dt * 1.8; } gocce = gocce.filter(b => b.l > 0);
+  if (modo === 'vivo' && mt > .6) vita = Base.calmo ? 1.1 : vita + dt; // con le animazioni ridotte: una posa ferma
+}
+function disegna(c) {
+  if (modo === 'scelta') return; const w = Base.w, h = Base.h; c.fillStyle = '#d3f0ec'; c.fillRect(0, 0, w, h); for (let i = 0; i < 40; i++) tondo(c, rnd(i) * w, rnd(i + 50) * h, 7 + rnd(i + 9) * 9, '#bfe6e0');
+  if (modo === 'vivo') { const k = dolce(lim(mt / .7)), l = Math.min(w, h) - 36; foglio(c, F.x + ((w - l) / 2 - F.x) * k, F.y + ((h - l) / 2 - F.y) * k, F.l + (l - F.l) * k, vita); }
+  else {
+    foglio(c, F.x, F.y, F.l, 0); for (const b of gocce) tondo(c, b.x, b.y, b.r * Math.min(1, b.l * 2), b.f);
+    const d = dis(), op = opera(d), i = d.zone.map((k, i) => i).filter(i => !op[d.zone[i]]).sort((a, b) => d.area[b] - d.area[a])[0];
+    if (i >= 0 && fermo > (provato ? AIUTO : 1.5)) { const [x, y] = d.cuore[i]; Base.mano(c, F.x + x * F.l / D, F.y + y * F.l / D + Math.abs(sin(T * 4)) * 14); }
+  }
+}
+
+/* ===== Tavolozza e scelta del disegno ===== */
+const tintaScelta = () => [...$('tinte').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.t === tinta));
+for (const t of [...NOMI, 'gomma']) {
+  const b = document.createElement('button'); b.dataset.t = t; b.setAttribute('aria-label', t); b.onclick = () => { tinta = t; fermo = 0; tintaScelta(); nota(t === 'gomma' ? 330 : 660, .1); b.blur(); };
+  if (t === 'gomma') b.innerHTML = '<svg viewBox="0 0 24 24" stroke="#22304a" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path fill="#fff" d="M3.500 15.500 13 6l6 6-8 8H8z"/><path fill="#ff86b8" d="M9.500 9.500 14 5q1.500-1.500 3 0l3.500 3.500q1.500 1.500 0 3L16 16z"/></svg>';
+  else if (COLORI[t] !== '*') b.style.background = COLORI[t];
+  else { const v = document.createElement('canvas'), c = v.getContext('2d'); v.width = v.height = 120; if (t === 'arcobaleno') { c.fillStyle = stile(c, t, { x: 0, y: 0, width: 120, height: 120 }); c.fillRect(0, 0, 120, 120); } else { c.scale(1.4, 1.4); c.fillStyle = TRAME[t]; c.fillRect(0, 0, 120, 120); } b.append(v); }
+  $('tinte').append(b);
+}
+$('magia').innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20 13 11"/><path fill="currentColor" stroke-width="1.4" d="m16 2.500 1.500 3.700 4 .3-3.100 2.600 1 3.900L16 10.900 12.600 13l1-3.900-3.100-2.600 4-.3z"/><path d="M5 5v3M3.500 6.500h3M20 17v3M18.500 18.500h3"/></svg>';
+$('magia').onclick = prendiVita;
+$('scelta').innerHTML = DISEGNI.map(d => `<button aria-label="${d.nome}"><canvas width="420" height="420"></canvas></button>`).join('');
+[...$('scelta').children].forEach((b, i) => { b.onclick = () => comincia(i); });
+function galleria() {
+  [...$('scelta').children].forEach((b, i) => {
+    const c = b.firstChild.getContext('2d'); c.setTransform(.7, 0, 0, .7, 0, 0); figura(c, DISEGNI[i]); const s = b.querySelector('svg'), tutto = fatte(DISEGNI[i]) === DISEGNI[i].zone.length; if (s && !tutto) s.remove();
+    if (!s && tutto) b.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" fill="#ffd84d" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.500l2.900 6 6.600.9-4.800 4.600 1.200 6.500L12 17.300 6.100 20.500l1.200-6.500L2.500 9.400l6.600-.9z"/></svg>');
+  });
+}
+tintaScelta(); scegli();
+</script>
+</body>
+</html>

@@ -12,4 +12,7 @@ const GIOCHI = [
   'aeroplanini',
   'puzzle-magico',
   'orchestra-animali',
+  'colora-magico',
+  'pizzeria-pazza',
+  'nascondino',
 ];
