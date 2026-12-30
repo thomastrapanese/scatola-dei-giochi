@@ -10,6 +10,7 @@
 <script src="../../shell/plugin.js"></script>
 <script src="../../shell/base.js"></script>
 <script src="../../shell/animali.js"></script>
+<script src="../../shell/banda.js"></script>
 <script>
 /* ===== Cose facili da cambiare ===== */
 const VELOCE = 250;      // velocità di Ruspina
@@ -19,12 +20,13 @@ const AIUTO = 7;         // secondi prima che la risposta giusta si muova
 
 const { tondo, ovale, forma, linea, nota } = Base, INK = '#22304a';
 const caso = i => { const s = Math.sin(i * 127.1 + 9) * 43758.5; return s - Math.floor(s); }, uno = a => a[Math.random() * a.length | 0], lim = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const saltella = () => Base.calmo ? 0 : Math.abs(Math.sin(T * 8));
 const mescola = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const dolce = t => t * t * (3 - 2 * t), rett = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
 
 /* ===== Animali: colorati e in ombra ===== */
 const foto = {}, ombre = {};
-for (const n in ANIMALI) { const m = new Image(); m.onload = () => { const k = document.createElement('canvas'); k.width = k.height = 240; const g = k.getContext('2d'); g.drawImage(m, 0, 0, 240, 240); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#2b2440'; g.fillRect(0, 0, 240, 240); ombre[n] = k; }; m.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="240" height="240">${ANIMALI[n][1]}</svg>`); foto[n] = m; }
+for (const n in ANIMALI) { const m = new Image(); m.onload = () => { const k = document.createElement('canvas'); k.width = k.height = 240; const g = k.getContext('2d'); g.drawImage(m, 0, 0, 240, 240); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#2b2440'; g.fillRect(0, 0, 240, 240); ombre[n] = k; }; m.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="240" height="240">${BANDA.muso(n)}</svg>`); foto[n] = m; }
 const muso = (c, n, x, y, d, ombra) => { const m = ombra ? ombre[n] : foto[n]; if (m && (ombra || m.complete)) c.drawImage(m, x - d / 2, y - d / 2, d, d); };
 function animale(c, n, salto) { ovale(c, 0, 0, 46, 9, '#00000025'); c.save(); c.translate(0, -salto); const f = { gatto: '#f59a3c', cane: '#c98b55', coniglio: '#fff', panda: '#2b2440', elefante: '#a3b1d6', leone: '#f7b844', rana: '#58b947', mucca: '#fff' }[n] || '#ccc'; ovale(c, 0, -26, 34, 28, f); ovale(c, -20, -4, 15, 8, f); ovale(c, 20, -4, 15, 8, f); muso(c, n, 0, -84, 118); c.restore(); }
 
@@ -69,17 +71,17 @@ const TIPI = {
   conta(n) { // l'animale pensa a tante mele: quale cassetta ne ha altrettante?
     const o = mescola(n < 3 ? [1, 3] : uno([[1, 2, 3], [2, 3, 4], [1, 2, 4]])), v = uno(o), chi = uno(['elefante', 'mucca', 'leone']);
     return { v, o, chi, dove: [-34, -34], carta: (c, x) => { rett(c, -52, -52, 104, 106, 12, '#a86c3a'); rett(c, -45, -45, 90, 92, 8, '#f0cf9a'); mele(c, x); },
-      scena(c, k, messo) { c.save(); c.translate(10, -k * 34); animale(c, chi, messo ? Math.abs(Math.sin(T * 8)) * 22 : 0); if (!messo) { nuvoletta(c, 92, -168); c.save(); c.translate(92, -168); c.scale(.92, .92); mele(c, v); c.restore(); } c.restore(); } };
+      scena(c, k, messo) { c.save(); c.translate(10, -k * 34); animale(c, chi, messo ? saltella() * 22 : 0); if (!messo) { nuvoletta(c, 92, -168); c.save(); c.translate(92, -168); c.scale(.92, .92); mele(c, v); c.restore(); } c.restore(); } };
   },
   mangia(n) { // che cosa mangia?
     const o = mescola(Object.keys(CIBI)).slice(0, n), v = uno(o);
     return { v, o, dove: [92, -168], carta: (c, x) => CIBI[x](c),
-      scena(c, k, messo) { c.save(); c.translate(10, -k * 34); animale(c, v, messo ? Math.abs(Math.sin(T * 8)) * 22 : 0); if (k < .4) { nuvoletta(c, 92, -168); c.save(); c.translate(92, -168); if (messo) { c.scale(1 - k * 2, 1 - k * 2); CIBI[v](c); } else { c.globalAlpha = .6 + Math.sin(T * 6) * .35; c.setLineDash([10, 9]); linea(c, 'M34 0A34 34 0 1 1-34 0A34 34 0 1 1 34 0', '#9aa3bd', 5); c.setLineDash([]); linea(c, 'M-10-9Q-9-20 2-19 13-17 11-7 9-1 1 3V8M1 18V18.500', '#9aa3bd', 7); } c.restore(); } c.restore(); } };
+      scena(c, k, messo) { c.save(); c.translate(10, -k * 34); animale(c, v, messo ? saltella() * 22 : 0); if (k < .4) { nuvoletta(c, 92, -168); c.save(); c.translate(92, -168); if (messo) { c.scale(1 - k * 2, 1 - k * 2); CIBI[v](c); } else { c.globalAlpha = .6 + Math.sin(T * 6) * .35; c.setLineDash([10, 9]); linea(c, 'M34 0A34 34 0 1 1-34 0A34 34 0 1 1 34 0', '#9aa3bd', 5); c.setLineDash([]); linea(c, 'M-10-9Q-9-20 2-19 13-17 11-7 9-1 1 3V8M1 18V18.500', '#9aa3bd', 7); } c.restore(); } c.restore(); } };
   },
   ombra(n) { // di chi è l'ombra?
     const o = mescola(['coniglio', 'elefante', 'rana', 'leone', 'gatto', 'mucca']).slice(0, n), v = uno(o);
     return { v, o, dove: [0, -84], carta: (c, x) => muso(c, x, 0, 0, 122),
-      scena(c, k, messo) { if (messo) { c.save(); c.translate(0, -k * 34); animale(c, v, Math.abs(Math.sin(T * 8)) * 24); c.restore(); } c.save(); c.globalAlpha = 1 - k; c.translate(0, k * 40); if (k < 1) { rett(c, -84, -170, 168, 170, 14, '#8a5530'); rett(c, -72, -158, 144, 146, 8, '#ffe9b8'); if (!messo) muso(c, v, 0, -85, 130, true); } c.restore(); } };
+      scena(c, k, messo) { if (messo) { c.save(); c.translate(0, -k * 34); animale(c, v, saltella() * 24); c.restore(); } c.save(); c.globalAlpha = 1 - k; c.translate(0, k * 40); if (k < 1) { rett(c, -84, -170, 168, 170, 14, '#8a5530'); rett(c, -72, -158, 144, 146, 8, '#ffe9b8'); if (!messo) muso(c, v, 0, -85, 130, true); } c.restore(); } };
   },
   serie(n) { // quale bandierina continua la fila?
     const [a, b, z] = mescola(Object.keys(COL)), o = mescola([a, b, z].slice(0, n)), f = [a, b, a, b];
@@ -101,7 +103,8 @@ const KEY = 'ruspina-1'; let fatte = {}; try { fatte = JSON.parse(localStorage.g
 
 let T = 0, modo = 'scelta', mt = 0, X = 0, Y = 0, VY = 0, vel = 0, M = MISSIONI[0], tappe = [], qui = 0, bulloni = [], pezzi = [], carte = [], volo = null, detto = false, prima = true, sel = -1, felice = 0;
 const terra = () => Base.alto + (Base.h - Base.alto) * .47, vx = () => Math.max(125, Base.w * .24), DIST = () => Math.min(Base.w * .43, 370);
-const vai = m => { modo = m; mt = 0; bottone.hidden = m === 'scelta' || m === 'finale'; };
+const vai = m => { modo = m; mt = 0; if (window.Shell) Shell.indietro(m === 'scelta' ? null : scegli, 'Scegli la missione'); };
+function scegli() { Base.passi(0, 0); carte = []; volo = null; document.getElementById('fine').hidden = true; vai('scelta'); }
 function parti(m) {
   M = m; X = Y = VY = vel = qui = 0; pezzi = []; detto = false; const t = mescola(Object.keys(TIPI)).slice(0, DOMANDE);
   tappe = t.map((k, i) => ({ ...TIPI[k](i ? 3 : 2), k, x: 1150 + i * STRADA, r: 0 })); bulloni = [];
@@ -116,7 +119,7 @@ function rispondi(i) {
   if (k.v !== q.v) { k.no = 1; k.scossa = 1; nota(240, .2, 0, 'sine', .2, 190); mt = Math.min(mt, AIUTO - 2.5); return; } // nessun rimprovero: la carta si spegne e si riprova
   volo = { i }; prima = false; vai('risolvi'); [523, 659, 784, 1047].forEach((f, j) => nota(f, .2, .45 + j * .09));
 }
-function scoppio(x, y, n) { for (let i = 0; i < n; i++) { const a = Math.random() * 7, s = 80 + Math.random() * 200; pezzi.push({ x, y, a: Math.cos(a) * s, b: Math.sin(a) * s - 90, l: 1, c: uno(Object.values(COL)) }); } }
+function scoppio(x, y, n) { if (Base.calmo) n = 3; for (let i = 0; i < n; i++) { const a = Math.random() * 7, s = 80 + Math.random() * 200; pezzi.push({ x, y, a: Math.cos(a) * s, b: Math.sin(a) * s - 90, l: 1, c: uno(Object.values(COL)) }); } }
 function passo(dt) {
   T += dt; mt += dt; felice = Math.max(0, felice - dt); for (const p of pezzi) { p.l -= dt * 1.2; p.b += 420 * dt; p.x += p.a * dt; p.y += p.b * dt; } pezzi = pezzi.filter(p => p.l > 0);
   for (const k of carte) k.scossa = Math.max(0, k.scossa - dt * 2);
@@ -132,8 +135,8 @@ function passo(dt) {
 
 /* ===== Disegno ===== */
 function ruspina(c, o = {}) { // guarda a destra, origine a terra
-  ovale(c, 0, 2, 108, 11, '#00000030'); c.save(); c.translate(0, vel ? Math.sin(T * 30) * 1.2 : 0);
-  if (!o.senza) { const s = Math.sin(T * 2) * .05 - (felice ? .25 + Math.sin(T * 9) * .12 : 0); c.save(); c.translate(-6, -88); c.rotate(s); linea(c, 'M0 0L40-62L98-34', '#c98a00', 21); linea(c, 'M0 0L40-62L98-34', '#ffcf2e', 14); tondo(c, 40, -62, 9, INK); c.translate(100, -34); c.rotate(.2 - s); forma(c, 'M-14-8H24L30 24Q4 36-16 20Z', '#8d90a8'); forma(c, 'M24 18L36 28 26 32Z', '#fff'); c.restore(); }
+  ovale(c, 0, 2, 108, 11, '#00000030'); c.save(); c.translate(0, vel && !Base.calmo ? Math.sin(T * 30) * 1.2 : 0);
+  if (!o.senza) { const s = Math.sin(T * 2) * .05 - (felice ? .25 + (Base.calmo ? 0 : Math.sin(T * 9) * .12) : 0); c.save(); c.translate(-6, -88); c.rotate(s); linea(c, 'M0 0L40-62L98-34', '#c98a00', 21); linea(c, 'M0 0L40-62L98-34', '#ffcf2e', 14); tondo(c, 40, -62, 9, INK); c.translate(100, -34); c.rotate(.2 - s); forma(c, 'M-14-8H24L30 24Q4 36-16 20Z', '#8d90a8'); forma(c, 'M24 18L36 28 26 32Z', '#fff'); c.restore(); }
   rett(c, -92, -44, 176, 44, 22, '#2d2a40'); rett(c, -84, -36, 160, 28, 14, '#4b4766'); for (let i = 0; i < 4; i++) { const x = -66 + i * 44; tondo(c, x, -22, 14, '#ffcf2e'); c.save(); c.translate(x, -22); c.rotate(X / 16); c.fillStyle = '#c98a00'; c.fillRect(-2.500, -11, 5, 22); c.fillRect(-11, -2.500, 22, 5); c.restore(); }
   rett(c, -94, -66, 88, 26, 7, '#6238b5'); if (o.carico) { c.save(); c.translate(-56, -64); c.scale(.8, .8); o.carico(c); c.restore(); }
   forma(c, 'M-16-42V-124Q-16-136-4-136H26Q36-136 40-126L52-92H74Q92-90 92-72V-42Z', '#7a4fd0'); forma(c, 'M-16-42V-54H92V-42Z', '#5a34a8'); forma(c, 'M-4-122H22Q27-122 29-117L39-92H-4Z', '#c9efff'); forma(c, 'M4-122H14L4-96H-4V-104Z', '#ffffff90'); ovale(c, 6, -139, 26, 5, '#ffcf2e');
@@ -153,14 +156,14 @@ function finale(c, gy, cam) {
   if (M.id === 'gatto') {
     albero(c); const su = [-46, -196], casa = [me - x - 56, -122], k = dolce(lim((t - 1.3) / 1.2)), braccio = dolce(lim(t / 1.1)) * (1 - dolce(lim((t - 2.6) / .8)));
     if (braccio > 0) { const a = [me - x - 6, -88], px = a[0] + (su[0] - a[0]) * braccio, py = a[1] + (su[1] + 58 - a[1]) * braccio; linea(c, `M${a}L${px} ${py}`, '#c98a00', 20); linea(c, `M${a}L${px} ${py}`, '#ffcf2e', 13); rett(c, px - 40, py - 6, 80, 14, 7, '#8d90a8'); }
-    c.restore(); const g = [x + su[0] + (casa[0] - su[0]) * k, gy + su[1] + (casa[1] - su[1]) * k - Math.sin(k * Math.PI) * 30]; return () => { if (!k) linea(c, `M${g[0] + 26} ${g[1] + 50}q26 4 24-18`, '#d97720', 10); muso(c, 'gatto', g[0], g[1] - (t > 2.6 ? Math.abs(Math.sin(T * 8)) * 12 : 0), 100); if (t > 2.6) for (let i = 0; i < 3; i++) { const u = (t * .7 + i / 3) % 1; c.save(); c.globalAlpha = 1 - u; c.translate(g[0] - 30 + i * 30, g[1] - 40 - u * 70); c.scale(.35, .35); forma(c, SAGOME.cuore, '#ff5c8a'); c.restore(); } };
+    c.restore(); const g = [x + su[0] + (casa[0] - su[0]) * k, gy + su[1] + (casa[1] - su[1]) * k - Math.sin(k * Math.PI) * 30]; return () => { if (!k) linea(c, `M${g[0] + 26} ${g[1] + 50}q26 4 24-18`, '#d97720', 10); muso(c, 'gatto', g[0], g[1] - (t > 2.6 ? saltella() * 12 : 0), 100); if (t > 2.6) for (let i = 0; i < 3; i++) { const u = (t * .7 + i / 3) % 1; c.save(); c.globalAlpha = 1 - u; c.translate(g[0] - 30 + i * 30, g[1] - 40 - u * 70); c.scale(.35, .35); forma(c, SAGOME.cuore, '#ff5c8a'); c.restore(); } };
   }
   if (M.id === 'torta') {
     for (let i = 0; i < 5; i++) { const y = -150 - (i % 2) * 34 - lim(t - 1.4, 0, 9) * 60, a = -80 + i * 48; linea(c, `M${a} ${y + 26}Q${a + 6} ${y + 60} ${a} ${y + 90}`, '#ffffffb0', 2.500); ovale(c, a, y, 21, 26, Object.values(COL)[i]); ovale(c, a - 7, y - 9, 5, 8, '#ffffff70', .4); }
-    c.save(); c.translate(52, 0); animale(c, 'elefante', t > 1.4 ? Math.abs(Math.sin(T * 8)) * 20 : 0); forma(c, 'M-20-128L20-128 0-172Z', COL.verde); tondo(c, 0, -172, 7, '#fff'); c.restore(); rett(c, -96, -44, 92, 12, 5, '#fff'); rett(c, -86, -34, 9, 36, 3, '#c98a4e'); rett(c, -23, -34, 9, 36, 3, '#c98a4e'); c.restore();
+    c.save(); c.translate(52, 0); animale(c, 'elefante', t > 1.4 ? saltella() * 20 : 0); c.restore(); rett(c, -96, -44, 92, 12, 5, '#fff'); rett(c, -86, -34, 9, 36, 3, '#c98a4e'); rett(c, -23, -34, 9, 36, 3, '#c98a4e'); c.restore();
     const k = dolce(lim((t - .3) / 1)), a = [me - 56, gy - 64], b = [x - 50, gy - 44]; return () => { if (t) { c.save(); c.translate(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k - Math.sin(k * Math.PI) * 90); c.scale(.8, .8); torta(c); c.restore(); } };
   }
-  animale(c, 'coniglio', t > 1.4 ? Math.abs(Math.sin(T * 8)) * 22 : 0); c.restore(); const k = dolce(lim((t - .3) / 1.4)), a = [me - 56, gy - 95], b = [Base.w * .56, Base.alto + 78];
+  animale(c, 'coniglio', t > 1.4 ? saltella() * 22 : 0); c.restore(); const k = dolce(lim((t - .3) / 1.4)), a = [me - 56, gy - 95], b = [Base.w * .56, Base.alto + 78];
   return () => { if (!t) return; if (k === 1) for (let i = 0; i < 12; i++) { const q = i * Math.PI / 6 + T * .5; linea(c, `M${b[0] + Math.cos(q) * 78} ${b[1] + Math.sin(q) * 78}L${b[0] + Math.cos(q) * (100 + Math.sin(T * 7 + i) * 10)} ${b[1] + Math.sin(q) * (100 + Math.sin(T * 7 + i) * 10)}`, '#ffe89a', 6); } c.save(); c.translate(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k); c.rotate(k * Math.PI * 2); stella(c, .6 + k * .5); c.restore(); };
 }
 function posMissione(i) { const col = Base.h > Base.w * 1.1, a = Base.h - Base.alto, l = col ? Math.min(a / 3.5, 300) : Math.min(Base.w / 3.6, a * .56, 330), g = l * .12; return col ? [Base.w / 2, Base.alto + a * .5 + (i - 1) * (l + g), l] : [Base.w / 2 + (i - 1) * (l + g), Base.alto + a * .38, l]; }
@@ -170,7 +173,7 @@ function scelta(c) {
     const [x, y, l] = posMissione(i), k = l / 250 * (1 + Math.sin(T * 3 + i * 2) * .015); c.save(); c.translate(x, y); c.scale(k, k); rett(c, -125, -116, 250, 250, 40, '#00000030'); rett(c, -125, -125, 250, 250, 40, sel === i ? '#ffcf2e' : '#fff'); c.beginPath(); c.roundRect(-113, -113, 226, 226, 30); c.clip();
     const s = c.createLinearGradient(0, -113, 0, 80); s.addColorStop(0, CIELI[m.id][0]); s.addColorStop(1, CIELI[m.id][1]); c.fillStyle = s; c.fillRect(-113, -113, 226, 226); c.fillStyle = CIELI[m.id][4]; c.fillRect(-113, 74, 226, 50);
     if (m.id === 'gatto') { c.save(); c.translate(14, 84); c.scale(.82, .82); albero(c); muso(c, 'gatto', -46, -196 + Math.sin(T * 4) * 4, 108); c.restore(); tondo(c, -66, 6, 7, '#5cc4f2'); }
-    if (m.id === 'torta') { c.save(); c.translate(46, 88); c.scale(.95, .95); animale(c, 'elefante', 0); forma(c, 'M-20-128L20-128 0-172Z', COL.verde); c.restore(); c.save(); c.translate(-56, 88); torta(c); c.restore(); }
+    if (m.id === 'torta') { c.save(); c.translate(46, 88); c.scale(.95, .95); animale(c, 'elefante', 0); c.restore(); c.save(); c.translate(-56, 88); torta(c); c.restore(); }
     if (m.id === 'stella') { for (let j = 0; j < 14; j++) tondo(c, caso(j) * 220 - 110, caso(j + 9) * 130 - 105, 2.500, '#fff'); c.setLineDash([8, 10]); linea(c, 'M-20 20Q20-20 52-52', '#ffe89a', 5); c.setLineDash([]); c.save(); c.translate(62, -58); vuoto(c, SAGOME.stella); c.restore(); c.save(); c.translate(-40, 42 + Math.sin(T * 4) * 4); c.rotate(-.25); stella(c, .95); c.restore(); }
     c.restore(); if (fatte[m.id]) { c.save(); c.translate(x + l * .43, y - l * .43); c.scale(.6, .6); tondo(c, 0, 0, 52, '#fff'); forma(c, SAGOME.stella, '#ffb52e'); c.restore(); }
   });
@@ -195,7 +198,6 @@ function disegna(c) {
   for (const p of pezzi) { c.globalAlpha = lim(p.l * 2); rett(c, p.x - cam - 7, gy + p.y - 5, 14, 10, 3, p.c); } c.globalAlpha = 1;
 }
 Base.avvia({ titolo: 'Ruspina in Missione', chiave: 'ruspina', passo, disegna, misura() { if (modo === 'domanda' || modo === 'risolvi') X = tappe[qui].x - DIST(); if (modo === 'finale') X = arrivo() - DIST(); } });
-const bottone = Base.pulsante('Scegli la missione', Base.icona('<path d="M6 21V4h12l-3 4 3 4H6"/>', 'none'), () => { Base.passi(0, 0); carte = []; volo = null; vai('scelta'); });
 function salta() { if (modo === 'guida' && Y === 0) { VY = -640; felice = .7; nota(260, .22, 0, 'sine', .2, 660); } }
 Base.canvas.addEventListener('pointerdown', e => {
   e.preventDefault(); const [x, y] = Base.punto(e), dentro = ([a, b, l]) => Math.abs(x - a) < l / 2 + 8 && Math.abs(y - b) < l / 2 + 8; sel = -1;

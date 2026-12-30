@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Torre Pazza</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&display=swap">
+</head>
+<body>
+<script src="../../shell/plugin.js"></script>
+<script src="../../shell/base.js"></script>
+<script src="../../shell/animali.js"></script>
+<script src="../../shell/banda.js"></script>
+<script>
+/* La gru fa dondolare un pezzo: un tocco e cade sulla torre. Si sale fino alla nuvola, alla mongolfiera e alla luna.
+   La fisica è "a copione": ogni pezzo sa quanto è spostato da quello sotto, quindi la torre non trema e nulla si attraversa. */
+
+/* ===== Cose facili da cambiare ===== */
+const PEZZI = [6, 7, 8];     // pezzi per arrivare a nuvola, mongolfiera, luna
+const GIRO = 3.6;            // secondi per un'andata e ritorno della gru
+const CALAMITA = 40;         // entro questa distanza dal centro il pezzo si aggiusta quasi del tutto
+const PENDE = 64;            // quanto può sporgere la cima prima del crollo
+const PRONTI = 2;            // pezzi che restano come base dopo un crollo
+const AIUTO = 5;             // secondi fermi prima che torni la manina
+
+const { tondo, ovale, forma, linea, nota } = Base, INK = '#22304a', mosso = Base.calmo ? 0 : 1, sin = Math.sin, PI = Math.PI;
+const lim = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), dolce = t => (t = lim(t), t * t * (3 - 2 * t)), mix = (a, b, t) => a + (b - a) * t;
+const rnd = i => { const s = sin(i * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
+const caso = a => a[Math.random() * a.length | 0];
+const mescola = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const rr = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
+const STELLA = 'M0-46L13-16 46-14 20 7 29 39 0 21-29 39-20 7-46-14-13-16Z', TINTE = ['#ff6b6b', '#3fb8f0', '#ffc531', '#57c46a', '#a77bea', '#ff9340'];
+const scuro = { '#ff6b6b': '#d94a4f', '#3fb8f0': '#2193cc', '#ffc531': '#e0a010', '#57c46a': '#38a04c', '#a77bea': '#8358c9', '#ff9340': '#dc7020' };
+
+/* ===== Suoni ===== */
+const SCALA = [262, 294, 330, 392, 440, 523, 587, 659, 784];
+const suoni = {
+  giu: () => nota(900, .35, 0, 'sine', .08, 380),
+  posa: n => { nota(150, .16, 0, 'sine', .3, 70); nota(SCALA[Math.min(n, 8)], .25, .05); },
+  bravo: () => nota(1320, .2, .14, 'sine', .08),
+  boing: () => nota(170, .32, 0, 'sine', .25, 520),
+  ride: () => [660, 740, 620, 700, 580].forEach((f, i) => nota(f, .09, i * .11, 'triangle', .11, f * 1.25)),
+  crollo: () => { nota(700, .9, 0, 'triangle', .12, 120); for (let i = 0; i < 7; i++) nota(120 + Math.random() * 110, .12, .35 + i * .13, 'square', .05, 60); },
+  salto: () => nota(330, .5, 0, 'sine', .16, 990),
+};
+
+/* ===== I pezzi: origine in basso al centro ===== */
+const FOTO = {}, NOMI = Object.keys(BANDA.chi);
+NOMI.forEach(n => { FOTO[n] = BANDA.foto(BANDA.figura(n), 360); }); // sempre a figura intera: le teste da sole, appese o in caduta, fanno impressione
+const amico = (c, n, x, y, l) => { if (FOTO[n].complete) c.drawImage(FOTO[n], x - l / 2, y, l, l * 194 / 144); }; // y = in alto
+function viso(c, x, y, k, umore) { // 0 contento, 1 "ooh", 2 ride
+  for (const s of [-1, 1]) {
+    if (umore === 2) linea(c, `M${x + s * 17 * k - 6 * k} ${y + 2 * k}q${6 * k} ${-9 * k} ${12 * k} 0`, INK, 3.4 * k);
+    else { tondo(c, x + s * 17 * k, y, 5.4 * k, INK); tondo(c, x + s * 17 * k + 1.8 * k, y - 2 * k, 1.9 * k, '#fff'); }
+    ovale(c, x + s * 28 * k, y + 9 * k, 6 * k, 4 * k, '#ff5f7e66');
+  }
+  if (umore === 1) ovale(c, x, y + 11 * k, 5 * k, 6.5 * k, INK);
+  else if (umore === 2) forma(c, `M${x - 10 * k} ${y + 7 * k}h${20 * k}q${-2 * k} ${13 * k} ${-10 * k} ${13 * k}t${-10 * k} ${-13 * k}z`, INK);
+  else linea(c, `M${x - 8 * k} ${y + 8 * k}q${8 * k} ${8 * k} ${16 * k} 0`, INK, 3.4 * k);
+}
+const TIPI = {
+  cubo: { w: 100, h: 78, d(c, p, u) { rr(c, -50, -78, 100, 78, 13, scuro[p.t]); rr(c, -50, -78, 100, 70, 13, p.t); rr(c, -41, -71, 82, 56, 9, '#ffffff38'); viso(c, 0, -48, 1, u); } },
+  cuscino: { w: 122, h: 56, d(c, p, u) { forma(c, 'M-60-4Q-50-28-61-52-30-58 0-56 30-58 61-52 50-28 60-4 30 1 0 0-30 1-60-4Z', p.t); c.save(); c.clip(new Path2D('M-60-4Q-50-28-61-52-30-58 0-56 30-58 61-52 50-28 60-4 30 1 0 0-30 1-60-4Z')); for (const x of [-46, 46]) rr(c, x - 5, -60, 10, 62, 0, '#ffffff66'); c.restore(); for (const [x, y] of [[-60, -5], [60, -5], [-60, -51], [60, -51]]) tondo(c, x, y, 5, scuro[p.t]); viso(c, 0, -33, .95, u); } },
+  torta: { w: 114, h: 80, d(c, p, u) { rr(c, -57, -8, 114, 8, 4, '#fff'); rr(c, -51, -74, 102, 68, 12, '#f3c07a'); rr(c, -51, -32, 102, 9, 0, '#ff8fb3'); forma(c, 'M-55-66Q-55-80-42-80H42Q55-80 55-66V-58Q49-46 42-58 35-44 27-58 19-48 11-58 3-44-6-58-14-48-22-58-30-46-38-58-47-46-55-58Z', '#fff4f7'); tondo(c, -44, -67, 4, '#ff6b6b'); tondo(c, 44, -67, 4, '#3fb8f0'); tondo(c, 14, -70, 4, '#ffc531'); tondo(c, -16, -71, 4, '#57c46a'); viso(c, 0, -40, .92, u); } },
+  scatola: { w: 106, h: 84, d(c, p, u) { rr(c, -53, -84, 106, 84, 6, '#c98f56'); rr(c, -53, -84, 106, 16, 6, '#dba66d'); rr(c, -13, -84, 26, 25, 3, '#f1d7a7'); viso(c, 0, -40, 1.05, u); linea(c, 'M-42-12h15M-42-18h9', '#a06c39', 3.5); } },
+  regalo: { w: 102, h: 80, d(c, p, u) { rr(c, -47, -70, 94, 70, 8, p.t); rr(c, -51, -80, 102, 20, 7, scuro[p.t]); for (const x of [-34, 24]) rr(c, x, -80, 10, 80, 0, '#fff8'); viso(c, 0, -36, 1, u); } },
+  ciambella: { w: 118, h: 54, d(c, p, u) { rr(c, -59, -50, 118, 50, 25, '#e0a259'); forma(c, 'M-57-26Q-56-54-34-54H34Q56-54 57-26 50-14 42-24 32-12 20-23 8-12-4-23-18-12-28-23-44-12-57-26Z', p.t === '#ffc531' ? '#8a5336' : '#ff8fb8'); for (const [x, y, a, f] of [[-44, -36, 5, '#fff'], [-30, -47, -4, '#ffd84d'], [30, -47, 5, '#7fe0ff'], [45, -35, -4, '#fff']]) linea(c, `M${x - 4} ${y}l8 ${a}`, f, 4); viso(c, 0, -36, .85, u); } },
+  animale: { w: 98, h: 100, d(c, p, u) { // una cabina da ruota panoramica con l'amico dentro: si impilano le cabine, non gli animali
+    const f = p.t, s = scuro[f]; rr(c, -42, -92, 84, 70, 8, '#e4f6ff'); for (const x of [-42, 36]) rr(c, x, -92, 6, 70, 2, s);
+    if (!p.vuota) { c.save(); c.beginPath(); c.rect(-48, -92, 96, 80); c.clip(); amico(c, p.n, 0, -91 + (u === 2 ? Math.abs(sin(T * 9)) * 4 * mosso : 0), 68); c.restore(); }
+    rr(c, -47, -30, 94, 30, 10, s); rr(c, -47, -30, 94, 25, 10, f); rr(c, -49, -34, 98, 8, 4, '#fff'); c.save(); c.translate(0, -15); c.scale(.2, .2); forma(c, STELLA, '#fff'); c.restore();
+    rr(c, -49, -100, 98, 14, 7, s); rr(c, -49, -100, 98, 9, 4.5, f);
+  } },
+};
+const largo = p => TIPI[p.k].w, alto = p => TIPI[p.k].h;
+function pezzo(c, p, x, y, a = 0, umore = 0, sq = 0) { // x,y = centro della base; ruota attorno al suo centro
+  const h = alto(p) / 2; c.save(); c.translate(x, y); if (a) { c.translate(0, -h); c.rotate(a); c.translate(0, h); } c.scale(1 + sq * .7, 1 - sq); TIPI[p.k].d(c, p, umore); c.restore();
+}
+function coda(n) { // si alternano oggetti e animali; l'ultimo è un animale
+  const cose = mescola(['cubo', 'cuscino', 'torta', 'scatola', 'regalo', 'ciambella']), an = mescola(NOMI.filter(k => k !== 'elefante')), t = mescola(TINTE); let i = 0;
+  return Array.from({ length: n }, (_, j) => (n - 1 - j) % 2 ? { k: cose[i++ % 6], t: t[j % 6], dx: 0, sq: 0, vs: 0 } : { k: 'animale', n: an[j], t: t[j % 6], dx: 0, sq: 0, vs: 0 });
+}
+
+/* ===== Stato ===== */
+// y va verso l'alto, 0 è il prato; x = 0 è il centro della torre
+let W = 800, H = 600, T = 0, modo = 'gru', mt = 0, fermo = 0, primo = true, aiuto = 0, giro = 0;
+let sez = 0, base = 0, meta = 0, torre = [], attesa = [], fatte = [], pz = null, volanti = [], polvere = [], scossa = 0, vsc = 0, cam = -70, zoom = 1, salto = null, avvisato = false;
+const SPESSO = [58, 262, 0]; // altezza di nuvola e mongolfiera quando diventano la nuova base
+const vai = m => { modo = m; mt = 0; };
+const somma = l => l.reduce((s, p) => s + alto(p), 0);
+function sezione(i, da) { sez = i; base = da; attesa = coda(PEZZI[i]); torre = []; meta = base + somma(attesa); aiuto = Math.max(0, aiuto - 1); prendi(); }
+function prendi() { const p = attesa.shift(); pz = { p, x: 0, y: 0, vx: 0, vy: 0, a: 0, da: 0, umore: 0, entra: 0 }; fermo = 0; vai('gru'); }
+function ricomincia() { fatte = []; volanti = []; aiuto = 0; giro = 0; cam = -70; zoom = 1; salto = null; sezione(0, 16); }
+
+/* Posizioni della torre: spostamento sommato, più il dondolio che cresce verso l'alto */
+const sporge = () => torre.reduce((s, p) => s + p.dx, 0);
+function posizioni(l = torre, da = base, n = PEZZI[sez], forza = 1) {
+  const pende = Math.abs(l.reduce((s, p) => s + p.dx, 0)) / PENDE, o = ((10 + 12 * pende) * sin(T * (1.8 + pende * 1.6)) * mosso + scossa) * forza; let x = 0, y = da;
+  return l.map((p, i) => { x += p.dx; const q = ((i + 1) / n) ** 1.4, r = { x: x + o * q, y, a: (o * q * .0022 + p.dx * .0006) }; y += alto(p) * (1 - p.sq); r.su = y; return r; });
+}
+const cima = () => torre.length ? posizioni().at(-1) : { x: 0, su: base };
+
+/* ===== Vista ===== */
+const sx = x => W / 2 + x * zoom, sy = y => H - (y - cam) * zoom;
+const yGru = () => cam + H - Math.max(Base.alto, 14) - (H > 460 ? 62 : 26), FUNE = 62, corsa = () => Math.min(W * .285, 215), lato = () => Math.min(W / 2 - 88, 270);
+const yMat = () => Math.max(cam + 62, 40);            // il materasso volante sta sempre in fondo alla vista
+const gancio = () => { const x = sin(giro) * corsa(), v = Math.cos(giro), a = v * .16; return { x, a, px: x - sin(a) * FUNE, py: yGru() - FUNE }; };
+function posMeta() { // la meta aspetta a sinistra
+  const r = [112, 108, 92][sez]; return Math.max(-W / 2 + r + 8, -340); }
+
+/* ===== Regole ===== */
+function tocco() {
+  if (modo !== 'gru' || pz.entra < 1) return;
+  const g = gancio(); pz.x = g.px; pz.y = g.py - alto(pz.p); pz.vx = 0; pz.vy = 0; pz.a = g.a; pz.umore = 1; primo = false; fermo = 0; vai('cade'); suoni.giu();
+}
+const G = 1500;
+function lancia(q, x, su) { const y0 = yMat(), t = (su + Math.sqrt(su * su + 2 * G * Math.max(10, q.y - y0))) / G; q.vy = su; q.vx = (x - q.x) / t; }
+function arrivo() {
+  const c = cima(), sotto = torre.at(-1), wb = sotto ? largo(sotto) : 210, d = pz.x - c.x, m = Math.abs(d), s = Math.sign(d) || 1;
+  if (m < wb * .5 + 4 + aiuto * 5) { // appoggiato
+    const zona = CALAMITA + aiuto * 9; pz.p.dx = d * (!sotto ? .12 : m < zona ? .22 : .7); pz.p.sq = 0; pz.p.vs = 3.2; torre.push(pz.p);
+    torre.slice(-4, -1).forEach((p, i) => p.vs += .8 + i * .4); vsc += s * (30 + m * 1.6) * mosso; suoni.posa(torre.length - 1); if (m < zona) suoni.bravo();
+    for (let i = 0; i < 8; i++) polvere.push({ x: pz.x + (i % 2 ? 1 : -1) * largo(pz.p) * .4, y: c.su + 4, vx: (i % 2 ? 1 : -1) * (40 + Math.random() * 90), vy: 20 + Math.random() * 60, v: 1 });
+    pz = null; vai('posa');
+  } else { aiuto = Math.min(3, aiuto + 1); lancia(pz, s * lato(), m < (wb + largo(pz.p)) / 2 ? 330 : Math.min(0, pz.vy)); pz.da = s * 3.2 * (mosso || .3); pz.rimbalzi = 0; vai('fuori'); }
+}
+function crolla() {
+  const pos = posizioni(), s = Math.sign(sporge()) || 1, giu = torre.splice(PRONTI); aiuto = Math.min(3, aiuto + 1); suoni.crollo();
+  giu.forEach((p, i) => { const r = pos[i + PRONTI], j = giu.length - 1 - i; volanti.push({ p, x: r.x, y: r.y, a: r.a, vx: 0, vy: 0, da: 0, dopo: j * .2, s: j % 2 ? -s : s, n: 0, umore: 1 }); p.dx = 0; p.sq = p.vs = 0; });
+  attesa = [...giu, ...attesa]; scossa = vsc = 0; avvisato = false; vai('crollo');
+}
+function passo(dt) {
+  T += dt; mt += dt; fermo += dt;
+  vsc += (-scossa * 70 - vsc * 5) * dt; scossa += vsc * dt;
+  for (const l of [torre, ...fatte.map(f => f.l)]) for (const p of l) { p.vs += (-p.sq * 260 - p.vs * 15) * dt; p.sq = lim(p.sq + p.vs * dt, -.1, .24); }
+  for (const q of polvere) { q.x += q.vx * dt; q.y += q.vy * dt; q.v -= dt * 2; } polvere = polvere.filter(q => q.v > 0);
+  for (const f of fatte) f.forza = Math.max(0, f.forza - dt);
+  if (modo === 'gru' || modo === 'fuori') giro += dt * PI * 2 / (GIRO * (1 + aiuto * .12) * (Base.calmo ? 1.3 : 1));
+  if (modo === 'gru') pz.entra = Math.min(1, pz.entra + dt * 3);
+  if (modo === 'cade') { pz.vy -= G * dt; pz.y += pz.vy * dt; pz.a *= Math.exp(-dt * 9); if (pz.y <= cima().su) { pz.y = cima().su; arrivo(); } }
+  if (modo === 'posa') {
+    if (torre.length === PEZZI[sez]) { if (mt > .45) { vai('traguardo'); Base.fanfara(); Base.coriandoli(); } }
+    else if (Math.abs(sporge()) > PENDE && torre.length > PRONTI) { if (!avvisato) { avvisato = true; nota(420, .8, .1, 'triangle', .1, 300); } if (mt > .9) crolla(); }
+    else if (mt > .35) prendi();
+  }
+  if (modo === 'fuori') {
+    if (pz.rimbalzi < 2) {
+      pz.vy -= G * dt; pz.x += pz.vx * dt; pz.y += pz.vy * dt; pz.a += pz.da * dt;
+      if (pz.y < yMat() && pz.vy < 0) { pz.y = yMat(); pz.rimbalzi++; pz.vx = 0; pz.vy = 560; pz.da = 0; pz.umore = 2; pz.a = 0; suoni.boing(); if (pz.rimbalzi === 1) suoni.ride(); else { pz.x0 = pz.x; pz.y0 = pz.y; pz.tt = 0; } }
+    } else { // vola di nuovo alla gru, passando dal lato libero
+      pz.tt += dt / .9; const t = dolce(pz.tt), g = gancio(), y1 = g.py - alto(pz.p), k = 1 - t; pz.x = k * k * pz.x0 + 2 * k * t * pz.x0 * 1.05 + t * t * g.px; pz.y = k * k * pz.y0 + 2 * k * t * (y1 + 20) + t * t * y1; pz.a = g.a * t;
+      if (pz.tt >= 1) { pz.umore = 0; pz.entra = 1; fermo = 0; vai('gru'); }
+    }
+  }
+  for (const q of volanti) {
+    if ((q.dopo -= dt) > 0) continue;
+    if (!q.via) { q.via = 1; q.vx = q.s * (230 + Math.random() * 60); q.vy = 300; q.da = q.s * (3 + Math.random() * 3) * (mosso || .2); }
+    q.vy -= G * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.a += q.da * dt;
+    if (q.y < yMat() && q.vy < 0) { q.y = yMat(); q.vy = Math.max(420, 620 - q.n * 90); q.umore = 2; q.vx = q.s * 400; if (q.n++ === 0) suoni.boing(); }
+  }
+  volanti = volanti.filter(q => Math.abs(q.x) < W / 2 / zoom + 90);
+  if (modo === 'crollo') { torre.forEach(p => { p.dx *= Math.exp(-dt * 5); }); if (mt > .9 && mt - dt <= .9) suoni.ride(); if (mt > 1.6 && !volanti.length) prendi(); }
+  if (modo === 'traguardo') {
+    if (sez < 2) { if (mt > 1.9) { torre.forEach((p, i) => p.vs += 1.2); suoni.boing(); fatte.push({ l: torre, da: base, n: PEZZI[sez], forza: 1, che: sez, y: meta }); sezione(sez + 1, meta + SPESSO[sez]); } }
+    else { if (mt > .5 && !salto) { const c = cima(); salto = { p: torre.at(-1), x: c.x, y: c.su - 60, t: 0 }; salto.p.vuota = true; suoni.salto(); } if (salto) salto.t = Math.min(1, salto.t + dt / 1.1); if (mt > 2.2) { vai('finale'); Base.fanfara(); } }
+  }
+  if (modo === 'finale' && mt > 3.4) { vai('festa'); Base.fine(ricomincia); }
+  // la vista segue la cima; alla fine si allontana per mostrare tutta la torre
+  if (modo === 'finale' || modo === 'festa') { const z = (H - Base.alto) * (H > W ? .74 : .84) / (meta + 260), t = dolce(mt / 2.4); if (modo === 'festa') { zoom = z; cam = -70; } else { zoom = 1 / mix(1, 1 / z, t); cam = mix(salto.cam ?? (salto.cam = cam), -70, t); } }
+  else { const su = modo === 'traguardo' && sez < 2 && mt > .5 ? meta + SPESSO[sez] * dolce((mt - .5) / 1.2) : modo === 'traguardo' ? meta : base + somma(torre), v = Math.max(-70, su - H * .47); cam += (v - cam) * (1 - Math.exp(-dt * (modo === 'crollo' ? 3.4 : 4))); zoom = 1; }
+}
+
+/* ===== Disegni ===== */
+const CIELO = [[0, [205, 240, 255]], [450, [128, 205, 250]], [900, [92, 146, 226]], [1300, [84, 84, 172]], [1700, [36, 34, 92]], [2600, [20, 18, 58]]];
+function tinta(y) { let i = 0; while (i < CIELO.length - 2 && y > CIELO[i + 1][0]) i++; const [a, p] = CIELO[i], [b, q] = CIELO[i + 1], t = lim((y - a) / (b - a)); return `rgb(${p.map((v, j) => mix(v, q[j], t) | 0)})`; }
+function nuvola(c, x, y, k, f) { ovale(c, x, y, 58 * k, 20 * k, f); tondo(c, x - 22 * k, y - 12 * k, 22 * k, f); tondo(c, x + 14 * k, y - 20 * k, 29 * k, f); }
+function sfondo(c) {
+  const g = c.createLinearGradient(0, 0, 0, H); for (let i = 0; i <= 6; i++) g.addColorStop(i / 6, tinta(cam + H * (1 - i / 6) / zoom)); c.fillStyle = g; c.fillRect(0, 0, W, H);
+  for (let i = 0; i < 90; i++) { const y = (((rnd(i) * 900 + cam * .25) % 900) + 900) % 900 / 900 * H, a = lim((cam + (H - y) / zoom - 1080) / 420); if (a > 0) { c.globalAlpha = a * (.55 + .45 * sin(T * 1.5 * mosso + i)); tondo(c, rnd(i + 200) * W, y, 1.5 + rnd(i + 400) * 2.4, '#fff6cf'); } } c.globalAlpha = 1;
+  c.save(); c.translate(W / 2, H); c.scale(zoom, zoom); c.translate(0, cam); // da qui y del mondo = -y
+  const mezzo = W / 2 / zoom;
+  tondo(c, mezzo * .62, -430, 46, '#ffe37a'); tondo(c, mezzo * .62, -430, 62, '#ffe37a44');
+  for (let i = 0; i < 34; i++) { const y = 230 + i * 36, x = (rnd(i + 50) * 2 - 1) * 1500 + sin(T * .12 * mosso + i) * 24; if (y > 1250 || Math.abs(x) > mezzo + 90) continue; c.globalAlpha = .75 * lim((1350 - y) / 500); nuvola(c, x, -y, .5 + rnd(i + 80) * .7, '#fff'); } c.globalAlpha = 1;
+  for (const [x, y, r, f, h] of [[250, 1560, 34, '#ff9f6b', 1], [-1000, 1700, 60, '#7fd6c8', 0], [820, 1840, 46, '#c89bff', 1]]) { const q = Math.abs(x) < 400 ? Math.min(x, mezzo - 60) : x; tondo(c, q, -y, r, f); ovale(c, q - r * .3, -y - r * .3, r * .3, r * .18, '#ffffff55', -.5); if (h) { c.save(); c.translate(q, -y); c.rotate(-.35); c.strokeStyle = '#ffe9b8'; c.lineWidth = 6; c.beginPath(); c.ellipse(0, 0, r * 1.7, r * .42, 0, -.25, PI + .25); c.stroke(); c.restore(); } }
+  if (cam < 260 || zoom < 1) { // prato
+    for (let i = -7; i < 8; i++) ovale(c, i * 330 + 120, 34, 250, 100 + rnd(i + 30) * 70, i % 2 ? '#a5dc8c' : '#93d27c');
+    c.fillStyle = '#6cc05a'; c.fillRect(-mezzo, 0, mezzo * 2, 700); for (let i = 0; i < 26; i++) { const x = (rnd(i + 300) * 2 - 1) * 1000, y = 24 + rnd(i + 340) * 40; if (Math.abs(x) > 130) { tondo(c, x, y, 5, ['#fff', '#ffd84d', '#ff9ec4'][i % 3]); tondo(c, x, y, 2, '#ff9340'); } }
+    rr(c, -118, -14, 236, 24, 8, '#a86a3a'); rr(c, -118, -16, 236, 14, 7, '#d39457'); for (const x of [-70, 0, 70]) linea(c, `M${x - 14}-9h28`, '#b8783f', 3);
+  }
+  c.restore();
+}
+function oggettoMeta(c, che, x, y, attivo) { // y = parte di sotto
+  if (che === 0) { ovale(c, x, y - 26, 122, 28, '#dcecff'); for (const [a, b, r] of [[-82, -30, 27], [-40, -32, 27], [6, -31, 28], [50, -33, 26], [86, -29, 25]]) tondo(c, x + a, y + b, r, '#fff'); rr(c, x - 104, y - 58, 208, 30, 15, '#fff'); viso(c, x, y - 30, 1.1, attivo ? 2 : 0); }
+  if (che === 1) {
+    linea(c, `M${x - 30} ${y - 40}L${x - 56} ${y - 104}M${x + 30} ${y - 40}L${x + 56} ${y - 104}`, '#8a5630', 4);
+    c.save(); c.beginPath(); c.moveTo(x - 40, y - 82); c.bezierCurveTo(x - 150, y - 150, x - 110, y - 254, x, y - 254); c.bezierCurveTo(x + 110, y - 254, x + 150, y - 150, x + 40, y - 82); c.closePath(); c.fillStyle = '#ff6b6b'; c.fill(); c.clip(); ovale(c, x, y - 165, 62, 110, '#ffd84d'); ovale(c, x, y - 165, 26, 110, '#ff8f4d'); c.restore();
+    rr(c, x - 42, y - 90, 84, 12, 6, '#d94a4f'); rr(c, x - 36, y - 44, 72, 44, 9, '#c98f56'); rr(c, x - 40, y - 48, 80, 11, 5, '#8a5630'); viso(c, x, y - 172, 1.25, attivo ? 2 : 0); rr(c, x - 98, y - 262, 196, 15, 7, '#d39457'); rr(c, x - 98, y - 252, 196, 6, 3, '#a86a3a');
+  }
+  if (che === 2) { tondo(c, x, y - 90, 112, '#fff3b022'); tondo(c, x, y - 90, 90, '#ffe99a'); for (const [a, b, r] of [[-52, -128, 14], [50, -138, 11], [58, -70, 15], [-46, -46, 11], [8, -28, 9]]) tondo(c, x + a, y + b, r, '#f4d472'); viso(c, x, y - 96, 1.5, attivo ? 2 : 0); }
+}
+function materasso(c, x) {
+  const y = -yMat(), terra = yMat() <= 41, giu = pz && modo === 'fuori' && pz.x * x > 0 && pz.y < yMat() + 24 ? 6 : 0, o = terra ? 0 : sin(T * 2 + x) * 3 * mosso;
+  if (!terra) for (const s of [-1, 1]) { linea(c, `M${x + s * 62} ${y + 6 + o}V${y - 52 + o}`, '#fff', 2.5); ovale(c, x + s * 62, y - 70 + o, 17, 21, s > 0 ? '#ffc531' : '#ff6b6b'); ovale(c, x + s * 62 - 5, y - 77 + o, 4, 6, '#ffffff77'); }
+  rr(c, x - 76, y + giu + o, 152, 32 - giu, 14, '#6d8fe8'); rr(c, x - 76, y + giu + o, 152, 21 - giu * .6, 11, '#a9c0ff'); for (const a of [-45, -15, 15, 45]) tondo(c, x + a, y + 10 + giu + o, 3, '#6d8fe8');
+}
+function disegnaTorre(c, l, da, n, forza) { const ansia = forza === 1 && modo === 'posa' && Math.abs(sporge()) > PENDE; posizioni(l, da, n, forza).forEach((r, i) => pezzo(c, l[i], r.x, -r.y, r.a, ansia ? 1 : modo === 'traguardo' || modo === 'finale' || modo === 'festa' ? 2 : 0, l[i].sq)); }
+function gru(c) {
+  const g = gancio(), y = -yGru(), m = W / 2; rr(c, -m, y - 22, W, 18, 0, '#ffc531'); c.strokeStyle = '#e0a010'; c.lineWidth = 4; c.beginPath(); for (let x = -m - 10; x < m; x += 28) { c.moveTo(x, y - 5); c.lineTo(x + 14, y - 21); c.lineTo(x + 28, y - 5); } c.stroke();
+  c.save(); c.beginPath(); c.rect(g.x - 40, y - 80, 80, 84); c.clip(); amico(c, 'elefante', g.x, y - 62, 62); c.restore(); rr(c, g.x - 27, y - 14, 54, 22, 9, '#e2577a'); // guida Tobia
+  for (const s of [-14, 14]) tondo(c, g.x + s, y + 8, 6, INK);
+  linea(c, `M${g.x} ${y}L${g.px} ${y + FUNE - 12}`, '#4b5a78', 5); linea(c, `M${g.px - 13} ${y + FUNE + 3}q0-15 13-15t13 15`, '#4b5a78', 7);
+}
+function scaletta(c) { // quanto manca: nuvola, mongolfiera, luna
+  const x = W - 38, y0 = Math.max(Base.alto, 14) + 62, y1 = Math.min(H * .56, y0 + 330), Y = i => mix(y1, y0, i / 3), t = sez + lim(torre.length / PEZZI[sez]);
+  rr(c, x - 29, y0 - 32, 58, y1 - y0 + 62, 29, '#ffffffc8'); rr(c, x - 4, y0, 8, y1 - y0, 4, '#b9c6dd'); rr(c, x - 4, Y(t), 8, y1 - Y(t), 4, '#e2577a');
+  for (let i = 0; i < 3; i++) { c.save(); c.translate(x, Y(i + 1)); const s = i === sez ? 1.12 + .08 * sin(T * 4) * mosso : 1; c.scale(s, s); c.globalAlpha = i < sez || t >= i + 1 || i === sez ? 1 : .8; tondo(c, 0, 0, 21, i < sez || t >= i + 1 ? '#ffd84d' : '#dfe7f5'); if (i === 0) nuvola(c, 2, 6, .27, i < sez ? '#fff' : '#fff'); if (i === 1) { ovale(c, 0, -4, 10, 11, '#ff6b6b'); ovale(c, 0, -4, 4, 11, '#ffd84d'); rr(c, -4, 9, 8, 6, 2, '#8a5630'); } if (i === 2) forma(c, 'M4-14A14 14 0 1 0 13 6 11 11 0 0 1 4-14Z', '#f0b429'); c.restore(); }
+  const q = pz ? pz.p : torre.at(-1); if (q) { c.save(); c.translate(x, Y(t) + 14); c.scale(.36, .36); pezzo(c, q, 0, 0); c.restore(); }
+}
+function disegna(c) {
+  sfondo(c); const tardi = modo === 'finale' || modo === 'festa';
+  c.save(); c.translate(W / 2, H); c.scale(zoom, zoom); c.translate(0, cam);
+  const pm = posMeta(), arriva = modo === 'traguardo' && sez < 2 ? dolce((mt - .5) / 1.3) : 0, mx = mix(pm, 0, arriva), my = meta + sin(arriva * PI) * 50, su = modo === 'traguardo' || tardi;
+  if (!tardi) { c.setLineDash([2, 20]); linea(c, `M${-W / 2 + 10} ${-meta}H${W / 2 - 80}`, '#ffffffcc', 7); c.setLineDash([]); }
+  oggettoMeta(c, sez, mx, -my - (su ? 0 : sin(T * 1.6) * 4 * mosso), su);
+  if (!tardi) { materasso(c, -lato()); materasso(c, lato()); }
+  for (const f of fatte) if (f.y + 300 > cam) { disegnaTorre(c, f.l, f.da, f.n, f.forza * .999); oggettoMeta(c, f.che, 0, -f.y, tardi); }
+  disegnaTorre(c, torre, base, PEZZI[sez], modo === 'traguardo' ? lim(1 - mt * .8, 0, .999) : 1);
+  if (salto) { const t = dolce(salto.t), x = mix(salto.x, pm, t), y = mix(salto.y, meta + 168, t) + sin(t * PI) * 90 + Math.abs(sin(T * 4)) * (salto.t >= 1 ? 14 : 0) * mosso; if (salto.t >= 1) { linea(c, `M${pm + 50} ${-meta - 160}v-92`, '#fff', 6); forma(c, `M${pm + 53} ${-meta - 252}q28-12 54 4v38q-26-14-54-4z`, '#e2577a'); c.save(); c.translate(pm + 79, -meta - 230); c.scale(.24, .24); forma(c, STELLA, '#ffd84d'); c.restore(); } amico(c, salto.p.n, x - 8, -y - 121, 90); }
+  for (const q of polvere) { c.globalAlpha = q.v * .7; tondo(c, q.x, -q.y, 12 - q.v * 5, '#fff'); } c.globalAlpha = 1;
+  if (!tardi && modo !== 'traguardo') {
+    if (pz && modo === 'gru') { const g = gancio(), e = dolce(pz.entra); pezzo(c, pz.p, g.px, -(g.py - alto(pz.p)) - (1 - e) * 160, g.a, 0); }
+    gru(c);
+    if (pz && modo !== 'gru') { pezzo(c, pz.p, pz.x, -pz.y, pz.a, pz.umore); if (modo === 'fuori' && pz.umore === 2) for (const s of [-1, 1]) for (const a of [-.5, 0, .5]) { const r = 74, x = pz.x + s * Math.cos(a) * r, y = -pz.y - 42 + sin(a) * r; linea(c, `M${x} ${y}l${s * 11} ${a * 16}`, '#fff', 5); } }
+  }
+  for (const q of volanti) pezzo(c, q.p, q.x, -q.y, q.a, q.umore);
+  if (modo === 'gru' && (primo ? T > .8 : fermo > AIUTO)) { const g = gancio(), t = cima(), giu = Math.abs(g.px - t.x) < 38; if (giu) { c.strokeStyle = '#fff'; c.lineWidth = 6; c.beginPath(); c.arc(96, -t.su - 62, 30, 0, 7); c.stroke(); } Base.mano(c, 98, -t.su - (giu ? 60 : 82)); }
+  c.restore(); if (!tardi) scaletta(c);
+}
+
+/* ===== Avvio ===== */
+Base.avvia({ titolo: 'Torre Pazza', passo, disegna, misura() { W = Base.w; H = Base.h; } });
+{ const s = document.createElement('style'); s.textContent = '#fine{align-items:flex-end;padding-right:5vw}@media(orientation:portrait){#fine p{width:100%;text-align:center;padding-left:5vw}}@media(max-height:420px){#fine{padding-top:7vh}#fine p{font-size:48px}#fine button{height:76px}}'; document.head.append(s); }
+ricomincia();
+Base.canvas.addEventListener('pointerdown', e => { e.preventDefault(); tocco(); });
+addEventListener('keydown', e => { if (!e.repeat && (e.key === ' ' || e.key === 'Enter') && !(e.target.closest && e.target.closest('button'))) { e.preventDefault(); tocco(); } });
+</script>
+</body>
+</html>

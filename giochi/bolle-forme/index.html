@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Bolle e Forme</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&display=swap">
+</head>
+<body>
+<script src="../../shell/plugin.js"></script>
+<script src="../../shell/base.js"></script>
+<script src="../../shell/animali.js"></script>
+<script src="../../shell/banda.js"></script>
+<style>
+#fine p{text-align:center}
+@media(min-aspect-ratio:21/20){#fine{left:60%;padding:16px 12px;justify-content:center;gap:5vh}#fine p{font-size:clamp(36px,6vw,80px)}} /* di traverso la festa sta a destra, il disegno a sinistra */
+</style>
+<script>
+/* Si scoppia la bolla con il colore o la forma richiesta: la forma vola a comporre un disegno, che alla fine si anima. */
+
+/* ===== Cose facili da cambiare ===== */
+const RAGGIO = 64;       // grandezza delle bolle (il lato corto dello schermo è 600)
+const VELOCITA = 30;     // quanto salgono in fretta
+const GIUSTE = 2;        // bolle giuste sempre visibili, come minimo
+const AIUTO = 4;         // secondi senza tocchi prima che le bolle giuste brillino e si avvicinino; la manina arriva poco dopo
+const COLORI = {         // [colore, bordo, colore del segno]: chiaro/scuro diversi e un segno ciascuno, per chi confonde i colori
+  blu: ['#2148bd', '#142d7d', '#ffffffb0'], rosso: ['#e4353c', '#a3161f', '#ffffffb0'], verde: ['#3cb65c', '#1f7a38', '#ffffffb8'],
+  arancione: ['#ff9c2b', '#c46708', '#7a3d00a0'], giallo: ['#ffe44f', '#c99a00', '#8a6500a0'], rosa: ['#ffabd0', '#d5608f', '#a02f6290'],
+};
+
+const { tondo, ovale, linea, nota } = Base, INK = '#22304a', TAU = Math.PI * 2, sin = Math.sin, cos = Math.cos, mosso = Base.calmo ? 0 : 1;
+const lim = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), dolce = t => t * t * (3 - 2 * t), mix = (a, b, t) => a + (b - a) * t, caso = a => a[Math.random() * a.length | 0];
+const rett = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
+const tela = (w, h) => { const c = document.createElement('canvas'); c.width = Math.ceil(w); c.height = Math.ceil(h); return c; };
+
+/* ===== Forme: centrate in 0,0. Il numero è la misura dentro la bolla ===== */
+const FORME = { cerchio: [70, 70], quadrato: [62, 62], triangolo: [76, 68], stella: [82, 80], cuore: [72, 68], rettangolo: [86, 44] };
+function traccia(c, f, w, h) {
+  const a = w / 2, b = h / 2; c.beginPath();
+  if (f === 'cerchio') c.ellipse(0, 0, a, b, 0, 0, 7);
+  else if (f === 'quadrato' || f === 'rettangolo') c.roundRect(-a, -b, w, h, Math.min(w, h) * .1);
+  else if (f === 'triangolo') { c.moveTo(0, -b); c.lineTo(a, b); c.lineTo(-a, b); c.closePath(); }
+  else if (f === 'stella') { for (let i = 0; i < 10; i++) { const r = i % 2 ? .5 : 1, t = i * Math.PI / 5 - Math.PI / 2; c.lineTo(cos(t) * a * r * 1.04, sin(t) * b * r * 1.04 + b * .06); } c.closePath(); }
+  else { c.moveTo(0, b); for (const s of [-1, 1]) { const q = (x, y) => [s * x * w, y * h], P = s < 0 ? [[.25, .3, .5, .1, .5, -.17], [.5, -.4, .36, -.5, .25, -.5], [.12, -.5, .04, -.42, 0, -.28]] : [[.04, -.42, .12, -.5, .25, -.5], [.36, -.5, .5, -.4, .5, -.17], [.5, .1, .25, .3, 0, .5]]; for (const p of P) c.bezierCurveTo(...q(p[0], p[1]), ...q(p[2], p[3]), ...q(p[4], p[5])); } c.closePath(); }
+}
+function segno(c, col, k) {        // il piccolo segno di ogni colore
+  c.save(); c.scale(k, k); const f = COLORI[col][2];
+  if (col === 'rosso') tondo(c, 0, 0, 5.5, f);
+  else linea(c, { blu: 'M-9-3q4.500-6 9 0t9 0M-9 5q4.500-6 9 0t9 0', verde: 'M-7-1L-1 5 8-6', arancione: 'M-4-6V6M4-6V6', giallo: 'M0-7V7M-7 0H7', rosa: 'M-5-5L5 5M5-5L-5 5' }[col], f, 3.4);
+  c.restore();
+}
+function figura(c, f, col, w, h, bordo = 5, s = 1) {
+  c.lineJoin = 'round'; traccia(c, f, w, h); c.fillStyle = COLORI[col][0]; c.fill(); c.strokeStyle = COLORI[col][1]; c.lineWidth = bordo; c.stroke();
+  if (s > 0) { c.globalAlpha *= s; c.translate(0, f === 'triangolo' ? h * .17 : f === 'cuore' ? -h * .06 : f === 'stella' ? h * .04 : 0); segno(c, col, lim(Math.min(w, h) / 58, .3, 1.3)); }
+}
+
+/* ===== I disegni, dal più semplice al più ricco, in un quadrato 200x200. Pezzi: [forma, colore, x, y, largo, alto, giro]
+   chiede: 'colore', 'forma', 'misto' (uno e uno) o 'tutto' (forma e colore)
+   pezzo(i,t): movimento di un pezzo [x, y, giro, misura]; tutto(t): del disegno; vita(c,t): cosa compare. Con t = 0 è tutto fermo ===== */
+const occhio = (c, x, y, r = 5) => { tondo(c, x, y, r, INK); tondo(c, x + r * .35, y - r * .35, r * .36, '#fff'); }, q = Math.PI / 2;
+const DISEGNI = [
+  { nome: 'pesce', chi: 'gatto', chiede: 'colore', pezzi: [['triangolo', 'arancione', 36, 98, 74, 56, q], ['triangolo', 'verde', 104, 42, 60, 40, 0], ['cerchio', 'blu', 110, 98, 108, 100, 0], ['cuore', 'rosa', 88, 108, 36, 34, .5], ['cerchio', 'giallo', 138, 84, 32, 32, 0], ['stella', 'rosso', 44, 172, 46, 44, 0]],
+    pezzo: (i, t) => i === 0 ? [0, 0, .28 * sin(t * 7), 1] : i === 3 ? [0, 0, .3 * sin(t * 6), 1] : i === 5 ? [0, 0, .2 * sin(t * 3), 1] : 0, tutto: t => [10 * sin(t * 1.5), 6 * sin(t * 2.3), .05 * sin(t * 2.3)],
+    vita(c, t) { occhio(c, 140, 84, 8); linea(c, 'M140 114q8 6 15-3', '#fff', 4); for (let i = 0; i < 3; i++) { const u = (t * .5 + i / 3) % 1; c.strokeStyle = '#ffffff'; c.lineWidth = 3; c.beginPath(); c.arc(172 + 5 * sin(u * 9 + i), 88 - u * 80, 3 + u * 7, 0, 7); c.stroke(); } } },
+  { nome: 'casa', chi: 'elefante', chiede: 'forma', pezzi: [['rettangolo', 'arancione', 143, 40, 48, 24, q], ['quadrato', 'giallo', 100, 134, 112, 112, 0], ['triangolo', 'rosso', 100, 48, 156, 64, 0], ['rettangolo', 'blu', 76, 159, 60, 34, q], ['quadrato', 'verde', 130, 128, 36, 36, 0], ['cuore', 'rosa', 100, 57, 32, 30, 0], ['cerchio', 'giallo', 26, 30, 40, 40, 0]],
+    pezzo: (i, t) => i === 5 ? [0, 0, 0, 1 + .18 * sin(t * 6)] : i === 6 ? [0, 0, t * .7, 1 + .06 * sin(t * 4)] : i === 0 ? [0, 0, .05 * sin(t * 9), 1] : 0, tutto: t => [0, -5 * Math.abs(sin(t * 3)), .03 * sin(t * 3)],
+    vita(c, t) { for (let i = 0; i < 3; i++) { const u = (t * .4 + i / 3) % 1; c.save(); c.globalAlpha *= 1 - u; tondo(c, 146 + 12 * sin(u * 5), 14 - u * 26, 5 + u * 9, '#fff'); c.restore(); } linea(c, 'M130 111V145M113 128H147', '#ffffffc0', 3); tondo(c, 86, 162, 3, '#fff'); occhio(c, 20, 27, 3); occhio(c, 33, 27, 3); linea(c, 'M20 35q6 6 13 0', INK, 2.4); } },
+  { nome: 'fiore', chi: 'maiale', chiede: 'misto', pezzi: [['rettangolo', 'verde', 100, 132, 90, 15, q], ['quadrato', 'arancione', 100, 176, 48, 42, 0], ['triangolo', 'verde', 132, 134, 34, 46, 1.1], ['cuore', 'rosso', 100, 35, 54, 50, 0], ['cuore', 'rosa', 135, 70, 54, 50, q], ['cuore', 'rosso', 100, 105, 54, 50, 2 * q], ['cuore', 'rosa', 65, 70, 54, 50, -q], ['cerchio', 'giallo', 100, 70, 44, 44, 0]],
+    pezzo: (i, t) => i > 2 ? [3 * sin(t * 2), 0, 0, 1 + .05 * sin(t * 4 + i)] : i === 2 ? [0, 0, .15 * sin(t * 4), 1] : 0, tutto: t => [0, 0, .06 * sin(t * 2)],
+    vita(c, t) { const x = 3 * sin(t * 2) * mosso; occhio(c, 92 + x, 66, 4); occhio(c, 108 + x, 66, 4); linea(c, `M${92 + x} 76q8 8 16 0`, INK, 3); const a = t * 1.4 * mosso + 4, bx = 100 + 74 * cos(a), by = 60 + 30 * sin(a * 1.3), al = 7 + 4 * sin(t * 16) * mosso; for (const s of [-1, 1]) { ovale(c, bx + s * al * .8, by - 3, al, 8, '#8a6cf0'); ovale(c, bx + s * al * .7, by + 6, al * .7, 5, '#b7a2ff'); } linea(c, `M${bx} ${by - 8}v16`, INK, 3); } },
+  { nome: 'gatto', chi: 'pulcino', chiede: 'tutto', pezzi: [['rettangolo', 'rosso', 153, 138, 76, 18, -1.05], ['rettangolo', 'arancione', 100, 142, 84, 76, q], ['triangolo', 'rosso', 66, 34, 44, 44, -.3], ['triangolo', 'rosso', 134, 34, 44, 44, .3], ['cerchio', 'giallo', 100, 70, 98, 86, 0], ['cuore', 'rosa', 100, 82, 26, 22, 0], ['stella', 'blu', 100, 134, 42, 40, 0], ['cerchio', 'rosa', 76, 182, 38, 28, 0], ['cerchio', 'rosa', 124, 182, 38, 28, 0]],
+    pezzo: (i, t) => i === 0 ? [4 * sin(t * 5), 0, .25 * sin(t * 5), 1] : i === 7 ? [0, -7 * Math.max(0, sin(t * 6)), 0, 1] : i === 8 ? [0, -7 * Math.max(0, -sin(t * 6)), 0, 1] : i === 6 ? [0, 0, .2 * sin(t * 4), 1] : 0, tutto: t => [0, -4 * Math.abs(sin(t * 6)), .04 * sin(t * 3)],
+    vita(c, t) { const chiusi = t % 3 > 2.8; for (const x of [80, 120]) chiusi ? linea(c, `M${x - 6} 62q6 4 12 0`, INK, 3) : occhio(c, x, 61, 6.5); linea(c, 'M100 93v3M100 96q-6 7-12 1M100 96q6 7 12 1M68 78l-22-4M68 85l-21 4M132 78l22-4M132 85l21 4', INK, 2.6); } },
+  { nome: 'razzo', chi: 'coniglio', chiede: 'tutto', pezzi: [['triangolo', 'arancione', 100, 172, 40, 42, 2 * q], ['triangolo', 'rosso', 62, 128, 40, 58, 0], ['triangolo', 'rosso', 138, 128, 40, 58, 0], ['rettangolo', 'blu', 100, 106, 92, 62, q], ['triangolo', 'giallo', 100, 35, 68, 50, 0], ['cerchio', 'verde', 100, 88, 38, 38, 0], ['cuore', 'rosa', 100, 129, 28, 26, 0], ['stella', 'giallo', 30, 44, 40, 38, 0], ['stella', 'rosa', 170, 66, 40, 38, 0]],
+    pezzo: (i, t) => i === 0 ? [0, 3 * sin(t * 18), 0, 1 + .16 * sin(t * 21)] : i > 6 ? [0, 8 * sin(t * 2 + i) - 8 * sin(i), .4 * sin(t * 2), 1 + .12 * sin(t * 5)] : i === 6 ? [0, 0, 0, 1 + .15 * sin(t * 6)] : 0, tutto: t => [4 * sin(t * 1.7), -9 * sin(t * 2.2), .05 * sin(t * 1.7)],
+    vita(c, t) { tondo(c, 100, 88, 13, '#d8f5ff'); occhio(c, 95, 86, 3.2); occhio(c, 105, 86, 3.2); linea(c, 'M95 93q5 5 10 0', INK, 2.4); for (let i = 0; i < 4; i++) { const u = (t * .9 + i / 4) % 1; c.save(); c.globalAlpha *= (1 - u) * .8; tondo(c, 100 + 14 * sin(i * 2.3 + u * 2), 184 + u * 22, 4 + u * 8, '#fff'); c.restore(); } } },
+  { nome: 'treno', chi: 'panda', chiede: 'tutto', pezzi: [['rettangolo', 'arancione', 138, 74, 44, 24, q], ['rettangolo', 'rosso', 118, 116, 108, 54, 0], ['quadrato', 'blu', 48, 102, 70, 82, 0], ['rettangolo', 'giallo', 48, 54, 88, 20, 0], ['quadrato', 'verde', 48, 88, 36, 34, 0], ['triangolo', 'verde', 180, 138, 34, 36, 0], ['stella', 'rosa', 122, 112, 38, 36, 0], ['cerchio', 'giallo', 46, 156, 50, 50, 0], ['cerchio', 'arancione', 100, 161, 40, 40, 0], ['cerchio', 'rosa', 146, 161, 40, 40, 0]],
+    pezzo: (i, t) => i > 6 ? [0, 0, t * 4, 1] : i === 6 ? [0, 0, .2 * sin(t * 5), 1] : i === 0 ? [0, 0, 0, 1 + .06 * sin(t * 9)] : 0, tutto: t => [9 * sin(t * 1.3), -2.500 * Math.abs(sin(t * 9)), 0],
+    vita(c, t) { linea(c, 'M4 184H196', '#8a6a4a', 5); for (let i = 0; i < 4; i++) { const u = (t * .5 + i / 4) % 1; c.save(); c.globalAlpha *= 1 - u; tondo(c, 138 - u * 60, 44 - u * 40, 6 + u * 13, '#fff'); c.restore(); } occhio(c, 156, 108, 4.500); occhio(c, 166, 108, 0.01); linea(c, 'M150 122q8 6 15 0', '#fff', 3); occhio(c, 42, 87, 4); occhio(c, 55, 87, 4); linea(c, 'M43 95q5 4 11 0', INK, 2.4); } },
+];
+for (const d of DISEGNI) { const i = d.img = new Image(); i.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="500" height="500" viewBox="0 0 100 100">${BANDA.muso(d.chi)}</svg>`); }
+
+/* ===== Stato ===== */
+const KEY = 'bolleforme-1';
+let W = 0, H = 0, lungo = true, X0 = 0, X1 = 0, SU = 0, foglio = { x: 0, y: 0, l: 300 }, amico = { x: 0, y: 0, l: 120 }, nuvola = { x: 0, y: 0, w: 140, h: 120 }, sfondo = null;
+let T = 0, fase = 'gioco', tf = 0, fermo = 0, primo = true, n = 0, D = DISEGNI[0], messi = [], voglio = null, cambio = 9, bolle = [], schizzi = [], voli = [], gioia = 9, scossa = 9, sbagli = 0;
+try { n = (JSON.parse(localStorage.getItem(KEY)) || {}).n | 0; if (!DISEGNI[n]) n = 0; } catch (e) { }
+const salva = () => { try { localStorage.setItem(KEY, JSON.stringify({ n })); } catch (e) { } };
+
+/* ===== Richieste e bolle ===== */
+function inizia() { D = DISEGNI[n]; messi = []; voli = []; fase = 'gioco'; tf = 0; Base.passi(0, D.pezzi.length); chiedi(); while (bolle.length < quante()) nasce(true); assicura(); }
+function chiedi() {
+  const i = messi.length, p = D.pezzi[i]; fermo = primo ? AIUTO - 2 : 0; cambio = 0;
+  if (!p) { voglio = null; return; }
+  const m = D.chiede === 'misto' ? (i % 2 ? 'colore' : 'forma') : D.chiede;
+  voglio = { modo: m, f: p[0], col: p[1] };
+  for (const b of bolle) if (m === 'colore' && b.col === p[1] && b.f !== p[0]) muta(b, p[0], p[1]);     // chi ha il colore giusto deve avere anche la forma che serve al disegno
+}
+const giusta = b => !!voglio && (voglio.modo === 'forma' || b.col === voglio.col) && (voglio.modo === 'colore' || b.f === voglio.f);
+function altra() {                 // un contenuto che non è quello richiesto; quando servono forma e colore, spesso ne ha uno dei due
+  for (; ;) { const b = { f: caso(Object.keys(FORME)), col: caso(Object.keys(COLORI)) }; if (voglio && voglio.modo === 'tutto' && Math.random() < .55) Math.random() < .5 ? b.f = voglio.f : b.col = voglio.col; if (!giusta(b)) return b; }
+}
+const buona = () => ({ f: voglio.f, col: voglio.modo === 'forma' ? caso(Object.keys(COLORI)) : voglio.col });
+function muta(b, f, col) { b.da = [b.f, b.col]; b.f = f; b.col = col; b.giro = 0; }
+const quante = () => lim(Math.round((X1 - X0) * (H - Math.max(0, SU)) / 46000), 5, 11);
+const visibile = b => b.y > cima() - RAGGIO * .4 && b.y < H - RAGGIO * .6;
+const cima = () => SU + RAGGIO + (lungo ? 46 : 12);       // le bolle giuste si fermano qui, invece di andarsene
+function nasce(ovunque, cosa) {
+  let meglio = null, dist = -1;
+  for (let i = 0; i < 14; i++) { const x = mix(X0 + RAGGIO, X1 - RAGGIO, Math.random()), y = ovunque ? mix(cima(), H - RAGGIO, Math.random()) : H + RAGGIO + Math.random() * 50; let d = 1e9; for (const b of bolle) d = Math.min(d, Math.hypot(b.x - x, b.y - y)); if (d > dist) { dist = d; meglio = [x, y]; } }
+  if (!ovunque && dist < RAGGIO * 2.1) return;
+  const c = cosa || voglio && bolle.filter(giusta).length < GIUSTE + 1 && Math.random() < .5 ? buona() : altra();
+  bolle.push({ ...c, x: meglio[0], y: meglio[1], vx: 0, vy: 0, v: .8 + Math.random() * .5, s: Math.random() * TAU, nata: ovunque ? 0 : 1, giro: 1, ride: 9, da: null });
+}
+function assicura() {              // almeno GIUSTE bolle giuste ben visibili: se mancano, una bolla cambia forma girando
+  if (!voglio) return; let c = bolle.filter(b => giusta(b) && visibile(b)).length;
+  const altre = bolle.filter(b => !giusta(b) && b.y > cima() && b.y < H - RAGGIO).sort((a, b) => b.y - a.y);
+  while (c < GIUSTE && altre.length) { const b = altre.splice(altre.length * Math.random() * .6 | 0, 1)[0], k = buona(); muta(b, k.f, k.col); c++; }
+  while (c++ < GIUSTE) nasce(true, buona());      // schermo quasi vuoto: ne sbuca una nuova
+}
+function schizza(x, y, col, q = 10) { for (let i = 0; i < q; i++) { const a = i / q * TAU + Math.random() * .5, v = 90 + Math.random() * 170; schizzi.push({ x: x + cos(a) * RAGGIO * .7, y: y + sin(a) * RAGGIO * .7, vx: cos(a) * v, vy: sin(a) * v, r: 4 + Math.random() * 6, t: 0, d: .6, col }); } }
+function scoppia(b) {
+  const i = messi.length, p = D.pezzi[i]; bolle.splice(bolle.indexOf(b), 1); schizza(b.x, b.y, COLORI[b.col][0], 12); primo = false; gioia = 0;
+  messi.push({ col: b.col, ok: false, t: 0 }); voli.push({ i, x: b.x, y: b.y, w: FORME[p[0]][0], h: FORME[p[0]][1], t: 0 });
+  Base.passi(messi.length, D.pezzi.length); nota(300, .12, 0, 'sine', .22, 900); nota([523, 587, 659, 698, 784, 880, 988, 1047, 1175, 1319][i], .3, .08); chiedi(); assicura();
+}
+function solletico(b) {
+  sbagli++; scossa = 0;
+  if (sbagli % 3 === 0) {          // si divide in bollicine
+    bolle.splice(bolle.indexOf(b), 1); for (let i = 0; i < 7; i++) { const a = i / 7 * TAU; schizzi.push({ x: b.x + cos(a) * 26, y: b.y + sin(a) * 26, vx: cos(a) * 80, vy: sin(a) * 60 - 60, r: 13 + Math.random() * 11, t: 0, d: 1.5 + Math.random() * .6, bolla: true, col: COLORI[b.col][0] }); }
+    [620, 780, 930, 1100].forEach((f, i) => nota(f, .09, i * .06, 'sine', .12)); return;
+  }
+  b.ride = 0; b.vy -= 150; b.vx += (b.x > (X0 + X1) / 2 ? -1 : 1) * 130; [520, 660, 540, 700].forEach((f, i) => nota(f, .08, i * .075, 'triangle', .12));
+}
+
+/* ===== Tocchi ===== */
+function tocca(x, y) {
+  if (fase !== 'gioco') { if (tf > 1) { schizza(x, y, caso(Object.values(COLORI))[0], 8); nota(700 + Math.random() * 500, .15); } return; }
+  let meglio = null, m = RAGGIO * 1.3;
+  for (const b of bolle) { const d = Math.hypot(b.x - x, b.y - y) - (giusta(b) ? RAGGIO * .15 : 0); if (d < m) { m = d; meglio = b; } }
+  if (meglio) { fermo = 0; giusta(meglio) ? scoppia(meglio) : solletico(meglio); return; }
+  if (Math.hypot(x - amico.x, y - amico.y) < amico.l * .7 || Math.abs(x - nuvola.x) < nuvola.w * .6 && Math.abs(y - nuvola.y) < nuvola.h * .6) { fermo = Math.max(fermo, AIUTO); scossa = 0; gioia = .3; nota(440, .12); nota(660, .16, .1); }
+}
+
+/* ===== Un passo ===== */
+function misura() {
+  const p0 = X0, p1 = X1 - X0, s0 = SU, a0 = H - SU;
+  W = Base.w; H = Base.h; lungo = W > H * 1.05;
+  if (lungo) {
+    const c = lim(W * .34, 250, 390), l = Math.min(c - 26, H - 214); foglio = { x: W - c / 2, y: 14 + l / 2, l };
+    amico = { x: W - c * .76, y: H - 14 - c * .2, l: c * .4 }; nuvola = { x: W - c * .28, y: H - 104, w: c * .46, h: Math.min(150, c * .42) }; X0 = 8; X1 = W - c - 6; SU = 0;
+  } else {
+    const l = lim(H * .3, 240, 310); foglio = { x: W - 14 - l / 2, y: 14 + l / 2, l }; const m = (W - l - 14) / 2;
+    amico = { x: m - 40, y: l - 42, l: 126 }; nuvola = { x: m + 26, y: Math.max(Base.alto, 46) + 62, w: 146, h: 116 }; X0 = 8; X1 = W - 8; SU = l + 30;
+  }
+  for (const b of bolle) { b.x = lim(X0 + (b.x - p0) / p1 * (X1 - X0), X0 + RAGGIO, X1 - RAGGIO); b.y = SU + (b.y - s0) / a0 * (H - SU); } if (bolle.length > quante() + 1) bolle.length = quante();
+  creaSfondo(); if (voglio) assicura();
+}
+function passo(dt) {
+  T += dt; tf += dt; cambio += dt; gioia += dt; scossa += dt;
+  for (const p of schizzi) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 1 - 2 * dt; p.vy += (p.bolla ? -30 : 260) * dt; } schizzi = schizzi.filter(p => p.t < p.d);
+  for (const v of voli) if ((v.t += dt / .85) >= 1) { messi[v.i].ok = true; nota(196 + v.i * 12, .16, 0, 'sine', .2); } voli = voli.filter(v => v.t < 1);
+  for (const m of messi) if (m.ok) m.t += dt;
+  if (fase === 'gioco') {
+    fermo += dt; if (bolle.length < quante()) nasce(false); assicura();
+    if (messi.length === D.pezzi.length && !voli.length && messi[messi.length - 1].t > .5) { fase = 'vivo'; tf = 0; for (const b of bolle) schizza(b.x, b.y, '#fff', 5); bolle = []; [392, 523, 659, 784].forEach((f, i) => nota(f, .3, i * .12)); }
+  } else if (fase === 'vivo' && tf > 4) { fase = 'festa'; Base.fanfara(); Base.fine(() => { n = (n + 1) % DISEGNI.length; salva(); schizzi = []; inizia(); }); }
+  const aiuto = fermo > AIUTO ? bolle.filter(b => giusta(b) && visibile(b)) : [], mx = (X0 + X1) / 2, my = (Math.max(SU, 0) + H) / 2;
+  for (const b of bolle) {
+    b.nata = Math.min(1, b.nata + dt * 2.500); b.giro = Math.min(1, b.giro + dt * 2.6); b.ride += dt; b.s += dt; const g = giusta(b);
+    b.vx *= 1 - 2.4 * dt; b.vy *= 1 - 2.4 * dt;
+    if (aiuto.includes(b)) { const d = Math.hypot(mx - b.x, my - b.y) || 1; if (d > 90) { b.vx += (mx - b.x) / d * 130 * dt; b.vy += (my - b.y) / d * 130 * dt; } }
+    b.x += (b.vx + sin(b.s * .9) * 9 * mosso) * dt; b.y += (b.vy - (aiuto.includes(b) ? 0 : VELOCITA * b.v)) * dt;
+    if (g && b.y < cima()) b.y += (cima() - b.y) * Math.min(1, 3 * dt);
+    b.x = lim(b.x, X0 + RAGGIO, X1 - RAGGIO);
+    for (const a of bolle) { if (a === b) continue; const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, k = RAGGIO * 2.08 - d; if (k > 0) { b.x += dx / d * k * 3.5 * dt; b.y += dy / d * k * 3.5 * dt; } }
+  }
+  bolle = bolle.filter(b => b.y > (SU > 0 ? SU - RAGGIO * .3 : -RAGGIO - 4));
+}
+
+/* ===== Disegno ===== */
+const BOLLA = (() => { const t = tela(300, 300), c = t.getContext('2d'), s = c.createRadialGradient(150, 150, 60, 150, 150, 144); s.addColorStop(0, '#ffffffc8'); s.addColorStop(.7, '#ffffff90'); s.addColorStop(.86, '#d9f2ff90'); s.addColorStop(.95, '#ffc6f0b0'); s.addColorStop(1, '#ffffff'); tondo(c, 150, 150, 144, s); c.lineCap = 'round'; c.strokeStyle = '#ffffff'; c.lineWidth = 12; c.beginPath(); c.arc(150, 150, 118, 3.5, 4.3); c.stroke(); c.beginPath(); c.arc(150, 150, 118, 4.55, 4.65); c.stroke(); return t; })();
+function creaSfondo() {
+  const k = Base.canvas.width / W; sfondo = tela(W * k, H * k); const c = sfondo.getContext('2d'); c.scale(k, k);
+  const s = c.createLinearGradient(0, 0, 0, H); s.addColorStop(0, '#4fb0ea'); s.addColorStop(1, '#bdeafa'); c.fillStyle = s; c.fillRect(0, 0, W, H);
+  for (const [x, y, r] of [[.12, .3, 34], [.47, .16, 28], [.36, .62, 24], [.8, .5, 32]]) for (const [a, b, d] of [[-1.1, .2, .7], [0, -.1, 1], [1.1, .25, .65]]) tondo(c, x * W + a * r, y * H + b * r, d * r, '#ffffff50');
+  c.fillStyle = '#8fd67c'; c.beginPath(); c.moveTo(0, H); for (let i = 0; i <= 30; i++) c.lineTo(i / 30 * W, H - 44 - 16 * sin(i * .35 + 1)); c.lineTo(W, H); c.fill();
+  c.fillStyle = '#6cc262'; c.beginPath(); c.moveTo(0, H); for (let i = 0; i <= 30; i++) c.lineTo(i / 30 * W, H - 20 - 9 * sin(i * .5 + 3)); c.lineTo(W, H); c.fill();
+}
+function disegnaPezzi(c, vivo) {   // dentro il quadrato 200x200, con l'origine in alto a sinistra
+  const r = lim(vivo - .6) * mosso, t = Math.max(0, vivo - .6);
+  if (vivo) { const [x, y, a] = D.tutto(t); c.translate(100 + x * r, 100 + y * r); c.rotate(a * r); c.translate(-100, -100); }
+  D.pezzi.forEach((p, i) => {
+    const m = messi[i]; if (m && m.ok) return; c.save(); c.translate(p[2], p[3]); c.rotate(p[6]); traccia(c, p[0], p[4], p[5]); const ora = i === messi.length;
+    c.fillStyle = ora ? '#fff0c4' : '#eaf1f7'; c.fill(); c.setLineDash([6, 5]); c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = ora ? '#f0a21c' : '#b3c3d3'; c.lineWidth = ora ? 3.4 + sin(T * 5) * mosso : 2.4; c.stroke(); c.restore();
+  });
+  D.pezzi.forEach((p, i) => {
+    const m = messi[i]; if (!m || !m.ok) return; const [x, y, a, k] = vivo && D.pezzo(i, t) || [0, 0, 0, 1], pop = 1 + .25 * Math.max(0, 1 - m.t * 3) * sin(m.t * 14) * mosso;
+    c.save(); c.translate(p[2] + x * r, p[3] + y * r); c.rotate(p[6] + a * r); c.scale(mix(1, k, r) * pop, mix(1, k, r) * pop); figura(c, p[0], m.col, p[4], p[5], 3, 1 - lim(vivo * 2)); c.restore();
+  });
+  if (vivo > .6) { c.save(); c.globalAlpha *= lim((vivo - .6) * 2); D.vita(c, t * mosso); c.restore(); }
+}
+function posto(p) { const k = foglio.l / 216; return [foglio.x + (p[2] - 100) * k, foglio.y + (p[3] - 100) * k, p[4] * k, p[5] * k, p[6]]; }
+function disegnaAmico(c, x, y, l) {
+  const salto = gioia < .7 ? sin(gioia / .7 * Math.PI) * l * .22 * mosso : 0, fes = fase === 'gioco' ? 0 : Math.abs(sin(T * 5)) * l * .16 * mosso;
+  ovale(c, x, y + l * .47, l * .36, l * .07, '#22304a22'); c.save(); c.translate(x, y - salto - fes); c.rotate((sin(T * 1.6) * .04 + (scossa < .6 ? sin(scossa * 22) * .1 * (1 - scossa / .6) : 0)) * mosso); if (D.img.complete) c.drawImage(D.img, -l / 2, -l / 2, l, l); c.restore();
+}
+function disegna(c) {
+  c.drawImage(sfondo, 0, 0, W, H);
+  const v = fase === 'gioco' ? 0 : dolce(lim(tf / .9)), a = fermo > AIUTO ? lim(fermo - AIUTO) : 0;
+  for (const b of bolle) {
+    const g = a && giusta(b), p = .5 + .5 * sin(T * 5) * mosso, z = b.nata * (1 + (g ? .07 * p * a : 0)), w = b.ride < .7 ? sin(b.ride * 26) * .13 * (1 - b.ride / .7) * mosso : sin(b.s * 2) * .02 * mosso;
+    c.save(); c.globalAlpha = SU > 0 ? lim((b.y - SU + RAGGIO * .3) / RAGGIO) : 1; c.translate(b.x, b.y); c.scale(z * (1 + w), z * (1 - w));
+    if (g) { tondo(c, 0, 0, RAGGIO * (1.18 + .08 * p), `rgba(255,216,77,${.75 * a})`); }
+    c.drawImage(BOLLA, -RAGGIO * 1.04, -RAGGIO * 1.04, RAGGIO * 2.08, RAGGIO * 2.08);
+    const [f, col] = b.giro < .5 && b.da ? b.da : [b.f, b.col]; if (b.giro < 1) c.scale(Math.max(.04, Math.abs(cos(b.giro * Math.PI))), 1); c.rotate((sin(b.s * 1.3) * .12 + (b.ride < .7 ? sin(b.ride * 22) * .25 : 0)) * mosso); figura(c, f, col, ...FORME[f]); c.restore();
+  }
+  // foglio del disegno: alla fine va al centro e diventa grande
+  const gl = lungo ? Math.min(H * .84, W * .56) : Math.min(W * .9, H * .56), gx = lungo ? W * .32 : W / 2, gy = lungo ? H * .5 : H * .52, l = mix(foglio.l, gl, v), x = mix(foglio.x, gx, v), y = mix(foglio.y, gy, v);
+  if (v < 1) { c.save(); c.globalAlpha = 1 - v; rett(c, x - l / 2, y - l / 2 + 6, l, l, 26, '#22304a30'); rett(c, x - l / 2, y - l / 2, l, l, 26, '#fff'); c.restore(); }
+  if (v) { c.save(); c.globalAlpha = v; tondo(c, x, y, l * .53, '#ffffff59'); c.restore(); }
+  c.save(); c.translate(x, y); const k = l / 216; c.scale(k, k); c.translate(-100, -100); disegnaPezzi(c, fase === 'gioco' ? 0 : tf); c.restore();
+  // chi chiede, e il fumetto
+  if (fase === 'gioco') disegnaAmico(c, amico.x, amico.y, amico.l); else disegnaAmico(c, mix(amico.x, lungo ? gx - gl * .56 : gl * .17, v), mix(amico.y, gy + gl * (lungo ? .4 : .62), v), mix(amico.l, gl * .27, v));
+  if (voglio) {
+    const u = nuvola, z = (1 + (cambio < .5 ? -.35 * (1 - cambio / .5) * cos(cambio * 12) : 0) * mosso) * (1 + (scossa < .5 ? sin(scossa / .5 * Math.PI) * .12 : 0));
+    const dx = amico.x - u.x, dy = amico.y - u.y; if (lungo) for (const [t, r] of [[.56, 8], [.46, 13]]) tondo(c, u.x + dx * t, u.y + dy * t + 26, r, '#fff'); else { tondo(c, u.x - 34, u.y + u.h / 2 + 3, 12, '#fff'); tondo(c, u.x - 46, u.y + u.h / 2 + 19, 6, '#fff'); }
+    c.save(); c.translate(u.x, u.y); c.scale(z, z); rett(c, -u.w / 2, -u.h / 2 + 5, u.w, u.h, 40, '#22304a28'); rett(c, -u.w / 2, -u.h / 2, u.w, u.h, 40, '#fff'); const s = Math.min(u.w, u.h) / 112; c.scale(s, s);
+    if (voglio.modo === 'tutto') figura(c, voglio.f, voglio.col, ...FORME[voglio.f]);
+    else if (voglio.modo === 'forma') { c.lineJoin = 'round'; traccia(c, voglio.f, ...FORME[voglio.f]); c.fillStyle = '#fff'; c.fill(); c.strokeStyle = INK; c.lineWidth = 7; c.stroke(); }     // solo il contorno: il colore non conta
+    else { const f = COLORI[voglio.col][0]; for (let i = 0; i < 9; i++) { const g = i / 9 * TAU, r = 25 + 7 * sin(i * 2.6); tondo(c, cos(g) * r, sin(g) * r * .86, 13 + 4 * sin(i * 1.7), f); } tondo(c, 0, 0, 29, f); tondo(c, 43, 24, 6, f); tondo(c, -40, -27, 5, f); segno(c, voglio.col, 1.5); }     // una macchia: la forma non conta
+    c.restore();
+  }
+  for (const o of voli) { const p = posto(D.pezzi[o.i]), t = dolce(o.t), s = sin(o.t * Math.PI); c.save(); c.translate(mix(o.x, p[0], t), mix(o.y, p[1], t) - s * 60); c.rotate(mix(0, p[4] + (mosso ? TAU : 0), t)); const z = 1 + s * .35; c.scale(z, z); figura(c, D.pezzi[o.i][0], messi[o.i].col, mix(o.w, p[2], t), mix(o.h, p[3], t), 4); c.restore(); }
+  for (const p of schizzi) { c.save(); c.globalAlpha = lim((p.d - p.t) * 3); if (p.bolla) { c.drawImage(BOLLA, p.x - p.r, p.y - p.r, p.r * 2, p.r * 2); tondo(c, p.x, p.y, p.r * .34, p.col); } else tondo(c, p.x, p.y, p.r, p.col); c.restore(); }
+  if (fase === 'gioco' && fermo > AIUTO + 1.500) { const b = bolle.filter(b => giusta(b) && visibile(b)).sort((a, b) => a.s - b.s).pop(); if (b) Base.mano(c, b.x + 12, b.y + 14 + Math.abs(sin(T * 3)) * 16 * mosso); }
+}
+
+/* ===== Avvio ===== */
+Base.avvia({ titolo: 'Bolle e Forme', passo, disegna, misura });
+inizia();
+Base.canvas.addEventListener('pointerdown', e => { e.preventDefault(); tocca(...Base.punto(e)); });
+addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat && fase === 'gioco') { e.preventDefault(); const b = bolle.find(b => giusta(b) && visibile(b)); if (b) scoppia(b); } });
+</script>
+</body>
+</html>

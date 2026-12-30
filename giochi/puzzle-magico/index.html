@@ -11,6 +11,7 @@
 <script src="../../shell/plugin.js"></script>
 <script src="../../shell/base.js"></script>
 <script src="../../shell/animali.js"></script>
+<script src="../../shell/banda.js"></script>
 <style>
 #scelta{position:fixed;inset:0;z-index:2;overflow:auto;background:#f3dcf0;display:flex;flex-direction:column;align-items:center;gap:16px;padding:14px}
 #scelta::before,#scelta::after{content:"";margin:auto}
@@ -42,7 +43,7 @@ const cielo = (c, ...tinte) => { const g = c.createLinearGradient(0, 0, 0, A); t
 
 /* ===== Le scene: 800x600, ferme con t = 0 e animate quando t cresce ===== */
 const FOTO = {};
-const pronte = Promise.all(Object.entries(ANIMALI).map(([n, [, d]]) => new Promise(ok => { const m = new Image(); m.onload = m.onerror = ok; m.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 100 100">${d}</svg>`); FOTO[n] = m; })));
+const pronte = Promise.all(Object.keys(ANIMALI).map(n => new Promise(ok => { const m = new Image(); m.onload = m.onerror = ok; m.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 100 100">${BANDA.muso(n)}</svg>`); FOTO[n] = m; })));
 function bestia(c, n, x, y, s, a = 0) { c.save(); c.translate(x, y); c.rotate(a); c.drawImage(FOTO[n], -s / 2, -s / 2, s, s); c.restore(); }
 function nuvola(c, x, y, k, f = '#fff') { ovale(c, x, y, 58 * k, 20 * k, f); tondo(c, x - 22 * k, y - 12 * k, 22 * k, f); tondo(c, x + 14 * k, y - 20 * k, 29 * k, f); }
 function stella(c, x, y, r, f, a = 0) { c.fillStyle = f; c.beginPath(); for (let i = 0; i < 10; i++) { const q = a - Math.PI / 2 + i * Math.PI / 5, k = i % 2 ? r * .5 : r; c.lineTo(x + Math.cos(q) * k, y + sin(q) * k); } c.closePath(); c.fill(); }

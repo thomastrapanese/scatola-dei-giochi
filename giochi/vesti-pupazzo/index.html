@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Vesti il Pupazzo</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&display=swap">
+</head>
+<body>
+<script src="../../shell/plugin.js"></script>
+<script src="../../shell/base.js"></script>
+<script src="../../shell/animali.js"></script>
+<script>
+/* Si guarda dalla finestra che tempo fa, si veste il pupazzo e si apre la porta: fuori lo aspetta un gioco diverso per ogni tempo.
+   Vestito in modo strano esce lo stesso, e succede qualcosa di buffo. */
+
+/* ===== Cose facili da cambiare ===== */
+const AIUTO = 4;            // secondi fermi prima che si illuminino i vestiti giusti (la manina arriva al doppio)
+const DURATA_SCENA = 7;     // secondi di gioco fuori dalla porta
+// per ogni tempo: i vestiti necessari e quelli buffi mescolati nell'armadio
+const TEMPI = {
+  sole: { serve: ['paglia', 'occhiali', 'maglietta', 'corti', 'sandali'], buffi: ['cappotto', 'lana', 'stivali'] },
+  pioggia: { serve: ['cerata', 'impermeabile', 'jeans', 'stivali', 'ombrello'], buffi: ['paglia', 'sandali', 'corti'] },
+  neve: { serve: ['lana', 'sciarpa', 'cappotto', 'imbottiti', 'guanti', 'scarponi'], buffi: ['corti', 'sandali'] },
+  vento: { serve: ['berretto', 'sciarpa', 'maglione', 'jeans', 'scarpe'], buffi: ['paglia', 'corti', 'sandali'] },
+  notte: { serve: ['cuffia', 'pigiama', 'pigiamaP', 'pantofole', 'orsetto'], buffi: ['scarponi', 'cerata', 'corona'] },
+};
+const TINTE = ['#f2524d', '#ff9a3d', '#ffd23f', '#4fbf67', '#2fb5c7', '#4a7df0', '#9a62dd', '#ff86b3'];
+// pupazzi: [pelo, pancia, zampe, cima della testa, occhi x, occhi y, mento] (misure nella faccia 100x100 di animali.js)
+const CHI = {
+  gatto: ['#f59a3c', '#fff1de', '#f59a3c', 27, 36, 48, 86], cane: ['#c98b55', '#fff1de', '#c98b55', 23, 37, 47, 86], coniglio: ['#fff', '#ffe3ea', '#fff', 36, 38, 57, 89],
+  maiale: ['#ffabbd', '#ffd0da', '#f7879f', 25, 33, 46, 86], panda: ['#2b2440', '#fff', '#2b2440', 25, 36, 50, 86], elefante: ['#a3b1d6', '#c6d0ea', '#a3b1d6', 19, 38, 42, 80], pulcino: ['#ffd84d', '#ffeb9c', '#ffd84d', 24, 36, 50, 90],
+  mucca: ['#fff', '#ffd9e2', '#5a4a52', 21, 37, 46, 86],
+  pinguino: ['#36466e', '#fff', '#ffa52e', 21, 37, 48, 90], volpe: ['#e8602c', '#fff1de', '#4a2b35', 25, 35, 51, 88],
+};
+
+const { tondo, ovale, forma, linea, nota } = Base, INK = '#22304a', TAU = Math.PI * 2, sin = Math.sin, cos = Math.cos, mosso = Base.calmo ? 0 : 1;
+const lim = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), dolce = t => { t = lim(t); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a + (b - a) * t, caso = a => a[Math.random() * a.length | 0];
+const rett = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
+const posa = (c, x, y, k, a, f) => { c.save(); c.translate(x, y); c.rotate(a); c.scale(k, k); f(c); c.restore(); };
+const mescola = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const STELLA = 'M0-20 6-6 20-6 9 4 13 18 0 9-13 18-9 4-20-6-6-6Z', CUORE = 'M0 18C-30-4-20-22-8-18Q-2-16 0-9 2-16 8-18C20-22 30-4 0 18Z', OMBRA = '#1c23401f', LUCE = '#ffffff66';
+const TESTE = {}; for (const n in CHI) { const i = new Image(); i.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="480" height="480" viewBox="0 0 100 100">${ANIMALI[n][1]}</svg>`); TESTE[n] = i; }
+
+/* ===== I vestiti =====
+   posto   dove va (uno per posto)          per    i tempi per cui è adatto          jolly  va sempre bene
+   caldo   fa sudare al sole                col    colore di partenza
+   I pezzi si disegnano nello spazio del pupazzo: piedi a y=0, testa verso l'alto.
+     testa  origine in cima alla testa      occhi  origine tra gli occhi (d = distanza degli occhi dal centro)
+     gamba, piede  origine all'anca, piede a y=76       manica, mano  origine alla spalla, mano a y=78 */
+const tubo = (c, da, a, w, f) => linea(c, `M0 ${da}V${a}`, f, w);
+const pantaloni = (lungo, w, orlo) => ({
+  gamba(c, f) { c.strokeStyle = f; c.lineCap = 'butt'; c.lineWidth = w; c.beginPath(); c.moveTo(0, -6); c.lineTo(0, lungo); c.stroke(); c.strokeStyle = orlo || OMBRA; c.lineWidth = 7; c.beginPath(); c.moveTo(-w / 2, lungo - 3); c.lineTo(w / 2, lungo - 3); c.stroke(); },
+  bacino(c, f) { forma(c, `M-49-112H49Q54-84 ${22 + w / 2}-66H${22 - w / 2}L0-70 ${-22 + w / 2}-66H${-22 - w / 2}Q-54-84-49-112Z`, f); linea(c, 'M0-104V-74', OMBRA, 3); },
+});
+const suola = (c, y, f) => rett(c, -20, y, 44, 8, 4, f);
+const stivale = (c, f, alto, sotto) => { forma(c, `M-19 ${alto}H19V58Q30 62 27 80H-20Z`, f); suola(c, 76, sotto); };
+const busto = (orlo, w = 56) => `M-24-190Q0-180 24-190L42-184Q50-150 ${w} ${orlo}Q0 ${orlo + 12} ${-w} ${orlo}Q-50-150-42-184Z`;
+const pallini = (c, f) => { for (const [x, y] of [[-30, -160], [2, -150], [32, -166], [-16, -124], [22, -120], [-42, -108], [44, -104]]) forma2(c, x, y, .28, STELLA, f); };
+const forma2 = (c, x, y, k, d, f) => posa(c, x, y, k, 0, c => forma(c, d, f));
+const lente = (c, x, f, d) => { posa(c, x, 0, 1, 0, c => { if (d) forma2(c, 0, 0, 1.15, d, f); else { rett(c, -19, -13, 38, 29, 13, f); rett(c, -15, -9, 30, 21, 10, INK); linea(c, 'M-8 5 0-6', '#fff9', 4); } }); };
+const CAPI = {
+  paglia: { posto: 'testa', per: ['sole'], col: '#ffd571', testa(c, f) { c.translate(0, -9); ovale(c, 0, 12, 82, 17, f); ovale(c, 0, 15, 82, 14, OMBRA); ovale(c, 0, 9, 80, 14, f); forma(c, 'M-45 11Q-46-38 0-38T45 11Q0 22-45 11Z', f); forma(c, 'M-45 11-45-4Q0 8 45-4V11Q0 22-45 11Z', '#e5503f'); linea(c, 'M-34-14Q0-4 34-14M-26-26Q0-18 26-26', OMBRA, 3); } },
+  cerata: { posto: 'testa', per: ['pioggia'], col: '#ffc928', testa(c, f) { forma(c, 'M-72 26Q-52-2-46-10-38-44 0-44T46-10Q52-2 72 26 0 4-72 26Z', f); forma(c, 'M-72 26Q-60 6-50-2 0-16 50-2 60 6 72 26 0 4-72 26Z', OMBRA); linea(c, 'M-26-20Q-22-34-6-36', LUCE, 6); } },
+  lana: { posto: 'testa', per: ['neve', 'vento'], caldo: 1, col: '#ef5b74', testa(c, f) { tondo(c, 0, -46, 17, '#fff'); forma(c, 'M-54 14Q-54-40 0-40T54 14Z', f); linea(c, 'M-28-24V2M0-32V2M28-24V2', LUCE, 6); rett(c, -59, -2, 118, 25, 12, '#fff'); linea(c, 'M-42 5V16M-22 5V16M0 5V16M22 5V16M42 5V16', '#d9dfeb', 4); } },
+  berretto: { posto: 'testa', per: ['vento', 'sole'], col: '#4a7df0', testa(c, f) { forma(c, 'M-52 14Q-54-36 0-36T52 14Q0 4-52 14Z', f); linea(c, 'M0-36V6M-26-28Q-34-10-30 8M26-28Q34-10 30 8', OMBRA, 3); tondo(c, 0, -37, 6, '#fff'); forma(c, 'M-44 12Q0-4 44 12 74 20 62 31 0 12-62 31-74 20-44 12Z', '#fff'); forma(c, 'M-44 12Q0-4 44 12 74 20 62 31 0 12-62 31-74 20-44 12Z', f + 'b0'); } },
+  cuffia: { posto: 'testa', per: ['notte'], col: '#7f8cf0', testa(c, f) { forma(c, 'M-54 14Q-46-34 6-42 70-50 92 10 94 24 84 22 62-10 54 14Z', f); forma2(c, -18, -10, .36, STELLA, '#fff3b0'); forma2(c, 22, -22, .36, STELLA, '#fff3b0'); rett(c, -59, 0, 118, 22, 11, '#fff'); tondo(c, 88, 26, 13, '#fff'); } },
+  corona: { posto: 'testa', per: [], jolly: 1, col: '#ffcf33', testa(c, f) { forma(c, 'M-42 16-50-32-24-10 0-42 24-10 50-32 42 16Q0 26-42 16Z', f); for (const [x, y, k] of [[-50, -34, '#f2524d'], [0, -44, '#4fbf67'], [50, -34, '#4a7df0']]) tondo(c, x, y, 7, k); linea(c, 'M-38 8Q0 17 38 8', '#e59a1c', 5); } },
+  occhiali: { posto: 'occhi', per: ['sole', 'neve'], jolly: 1, col: '#ff7a3d', occhi(c, f, d) { linea(c, `M${-d} -5Q0-12 ${d}-5`, f, 6); lente(c, -d, f); lente(c, d, f); } },
+  stelline: { posto: 'occhi', per: [], jolly: 1, col: '#ff86b3', occhi(c, f, d) { linea(c, `M${-d} 0H${d}`, f, 6); for (const x of [-d, d]) { forma2(c, x, 0, 1.35, STELLA, f); forma2(c, x, 0, .8, STELLA, '#ffffffc8'); tondo(c, x, 1, 5, INK); } } },
+  sciarpa: { posto: 'collo', per: ['neve', 'vento'], caldo: 1, col: '#f2524d', collo(c, f) { forma(c, 'M14-176 42-178 48-112 24-108Z', f); linea(c, 'M22-128 47-131', '#fff', 7); linea(c, 'M27-108v7M36-109v7M45-111v7', f, 5); rett(c, -50, -194, 100, 28, 14, f); linea(c, 'M-28-192V-168M-2-190V-167M24-192V-168', '#fff', 7); } },
+  farfallino: { posto: 'collo', per: [], jolly: 1, col: '#9a62dd', collo(c, f) { forma(c, 'M0-170Q-36-198-36-170T0-170Q36-198 36-170T0-170Z', f); tondo(c, 0, -170, 9, '#ffd23f'); tondo(c, -23, -171, 4, '#fff'); tondo(c, 23, -171, 4, '#fff'); } },
+  maglietta: { posto: 'busto', per: ['sole'], col: '#2fb5c7', manica(c, f) { tubo(c, 2, 24, 33, f); }, busto(c, f) { forma(c, busto(-96), f); forma2(c, 0, -134, 1.05, STELLA, '#fff3b0'); linea(c, 'M-24-189Q0-178 24-189', '#fff', 5); } },
+  impermeabile: { posto: 'busto', per: ['pioggia'], col: '#ffc928', manica(c, f) { tubo(c, 2, 56, 35, f); c.lineCap = 'butt'; linea2(c, -17, 66, 17, '#fff'); }, busto(c, f) { forma(c, busto(-58, 64), f); linea(c, 'M0-182V-54', OMBRA, 4); for (const y of [-158, -126, -94]) tondo(c, 9, y, 5.5, INK); rett(c, -48, -100, 30, 23, 6, '#ffffff70'); rett(c, 22, -100, 30, 23, 6, '#ffffff70'); forma(c, 'M-28-191Q0-176 28-191L22-168 0-178-22-168Z', '#fff'); } },
+  cappotto: { posto: 'busto', per: ['neve'], caldo: 1, col: '#4a7df0', manica(c, f) { tubo(c, 2, 54, 40, f); linea2(c, -20, 22, 20, OMBRA); linea2(c, -20, 44, 20, OMBRA); rett(c, -22, 58, 44, 15, 7, '#fff'); }, busto(c, f) { forma(c, busto(-60, 66), f); linea(c, 'M-50-152Q0-142 50-152M-55-122Q0-112 55-122M-60-92Q0-82 60-92', OMBRA, 5); linea(c, 'M0-182V-54', '#fff', 5); rett(c, -68, -70, 136, 17, 8, '#fff'); rett(c, -44, -196, 88, 21, 10, '#fff'); } },
+  maglione: { posto: 'busto', per: ['vento'], caldo: 1, col: '#4fbf67', manica(c, f) { tubo(c, 2, 56, 34, f); linea2(c, -17, 36, 17, '#fff9'); linea2(c, -17, 66, 17, OMBRA); }, busto(c, f) { forma(c, busto(-94), f); linea(c, 'M-47-140-34-152-20-140-6-152 8-140 22-152 36-140 48-150', '#fff', 6); linea(c, 'M-50-120H50', '#ffd23f', 6); linea(c, 'M-54-96Q0-85 54-96', OMBRA, 8); rett(c, -31, -195, 62, 16, 8, f); rett(c, -31, -195, 62, 16, 8, OMBRA); } },
+  pigiama: { posto: 'busto', per: ['notte'], col: '#7f8cf0', manica(c, f) { tubo(c, 2, 54, 35, f); forma2(c, 2, 34, .28, STELLA, '#fff3b0'); linea2(c, -17, 66, 17, '#fff'); }, busto(c, f) { forma(c, busto(-90, 57), f); pallini(c, '#fff3b0'); linea(c, 'M0-180V-86', '#ffffff90', 3); tondo(c, 0, -142, 4, '#fff'); tondo(c, 0, -112, 4, '#fff'); forma(c, 'M-28-191Q0-178 28-191L18-166 0-179-18-166Z', '#fff'); } },
+  corti: { posto: 'gambe', per: ['sole'], col: '#ff7a3d', ...pantaloni(30, 42, '#fff') },
+  jeans: { posto: 'gambe', per: ['pioggia', 'vento'], col: '#3f68b5', ...pantaloni(66, 37, '#a9c2ee') },
+  imbottiti: { posto: 'gambe', per: ['neve'], caldo: 1, col: '#9a62dd', ...pantaloni(66, 43) },
+  pigiamaP: { posto: 'gambe', per: ['notte'], col: '#7f8cf0', ...pantaloni(66, 40, '#fff') },
+  sandali: { posto: 'piedi', per: ['sole'], col: '#c9793b', piede(c, f) { suola(c, 78, '#8a5630'); linea(c, 'M-14 77Q4 58 22 77M-15 64H14', f, 7); } },
+  stivali: { posto: 'piedi', per: ['pioggia'], col: '#f2524d', piede(c, f) { stivale(c, f, 34, '#a82f35'); linea(c, 'M-19 37H19', '#fff', 7); linea(c, 'M-9 48V64', LUCE, 5); } },
+  scarponi: { posto: 'piedi', per: ['neve'], caldo: 1, col: '#b0693a', piede(c, f) { stivale(c, f, 38, '#5b3a22'); rett(c, -23, 32, 46, 15, 7, '#fff'); linea(c, 'M-6 54H12M-4 63H15', '#ffe07a', 4); } },
+  scarpe: { posto: 'piedi', per: ['vento', 'sole'], col: '#f2524d', piede(c, f) { forma(c, 'M-20 58H16Q31 64 27 80H-20Z', f); suola(c, 76, '#fff'); linea(c, 'M0 63 9 60M4 68 14 64', '#fff', 4); } },
+  pantofole: { posto: 'piedi', per: ['notte'], col: '#ff86b3', piede(c, f) { forma(c, 'M-20 64Q0 50 22 62 34 70 27 82H-20Z', f); suola(c, 77, '#fff'); ovale(c, 8, 54, 4.5, 11, '#fff', -.3); ovale(c, 19, 56, 4.5, 11, '#fff', .3); tondo(c, 13, 67, 2, INK); tondo(c, 21, 67, 2, INK); } },
+  guanti: { posto: 'mani', per: ['neve'], caldo: 1, col: '#f2524d', mano(c, f, s) { ovale(c, -15 * s, 72, 7, 12, f, .5 * s); ovale(c, 0, 82, 18, 20, f); rett(c, -21, 58, 42, 14, 7, '#fff'); forma2(c, 0, 84, .4, CUORE, '#fff'); } },
+  ombrello: { posto: 'tiene', per: ['pioggia'], col: '#ff86b3', dietro(c, f) { posa(c, 114, -147, 1, -.32, c => { linea(c, 'M0 0V-240', '#8a94a8', 7); forma(c, 'M-128-164Q-122-256 0-258T128-164Q106-180 85-164 64-180 43-164 21-180 0-164-21-180-43-164-64-180-85-164-106-180-128-164Z', f); forma(c, 'M-43-164Q-40-240 0-258 40-240 43-164 21-180 0-164-21-180-43-164Z', '#ffffff80'); tondo(c, 0, -262, 7, INK); }); }, davanti(c) { posa(c, 114, -147, 1, -.32, c => linea(c, 'M0-22V26Q0 40-12 40-22 40-22 30', '#8a94a8', 8)); } },
+  orsetto: { posto: 'tiene', per: ['notte'], jolly: 1, col: '#c98b55', davanti(c, f) { posa(c, 76, -92, 1, .12, c => { for (const s of [-1, 1]) { tondo(c, 15 * s, -27, 9, f); ovale(c, 20 * s, 14, 8, 15, f, -.6 * s); ovale(c, 12 * s, 40, 10, 12, f); } ovale(c, 0, 18, 20, 24, f); ovale(c, 0, 20, 12, 15, '#ffe8c8'); tondo(c, 0, -13, 22, f); ovale(c, 0, -6, 10, 8, '#ffe8c8'); tondo(c, -8, -16, 3, INK); tondo(c, 8, -16, 3, INK); ovale(c, 0, -9, 4, 3, INK); }); } },
+  secchiello: { posto: 'tiene', per: ['sole'], jolly: 1, col: '#ffd23f', davanti(c, f) { posa(c, 76, -92, 1, 0, c => { linea(c, 'M-22 18Q-20-12 0-12T22 18', '#fff', 5); linea(c, 'M8 24 24-18', '#f2524d', 7); forma(c, 'M14-34 30-28 24-8 10-12Z', '#f2524d'); forma(c, 'M-26 16H26L19 58H-19Z', f); rett(c, -29, 12, 58, 9, 4, '#fff'); forma2(c, 0, 38, .55, STELLA, '#fff'); }); } },
+};
+function linea2(c, x, y, x2, f) { c.strokeStyle = f; c.lineWidth = 7; c.lineCap = 'butt'; c.beginPath(); c.moveTo(x, y); c.lineTo(x2, y); c.stroke(); }
+const TUTTI = Object.keys(CAPI), POSTI = ['tiene', 'occhi', 'testa', 'mani', 'collo', 'busto', 'gambe', 'piedi'];
+const tinta = (id, tinte = colori) => tinte[id] || CAPI[id].col;
+
+/* ===== Il pupazzo ===== */
+const SPALLA = [38, -170], ANCA = [22, -84], MENTO = -178, KT = 1.6;
+const testaY = chi => MENTO - CHI[chi][6] * KT, cimaY = chi => testaY(chi) + CHI[chi][3] * KT, occhiY = chi => testaY(chi) + CHI[chi][5] * KT;
+// posa: bs, bd = braccia (0 giù, 3 su); gs, gd = gambe; testa = inclinazione
+function pupazzo(c, chi, indosso, P = {}, tinte = colori) {
+  const [pelo, pancia, zampa] = CHI[chi], di = p => indosso[p] && CAPI[indosso[p]], f = p => tinta(indosso[p], tinte);
+  const bs = P.bs ?? .42, bd = indosso.tiene === 'ombrello' ? 1.9 : P.bd ?? .42, T_ = di('tiene');
+  if (T_ && T_.dietro) T_.dietro(c, f('tiene'));
+  const gamba = (s, a, d) => { c.save(); c.translate(ANCA[0] * s, ANCA[1]); c.rotate(-a * s); d(c); c.restore(); }, braccio = (s, a, d) => { c.save(); c.translate(SPALLA[0] * s, SPALLA[1]); c.rotate(-a * s); d(c); c.restore(); };
+  const gambe = d => { gamba(-1, P.gs || 0, d); gamba(1, P.gd || 0, d); };
+  gambe(c => { tubo(c, 0, 62, 31, chi === 'pinguino' ? pelo : zampa === '#4a2b35' ? pelo : zampa); ovale(c, 3, 73, 22, 12, zampa); });
+  forma(c, 'M-34-196Q-48-150-50-110-52-70 0-70T50-110Q48-150 34-196Z', pelo); ovale(c, 0, -118, 32, 40, pancia);
+  const g = di('gambe'), b = di('busto'), p = di('piedi'), m = di('mani');
+  if (g) { gambe(c => g.gamba(c, f('gambe'))); g.bacino(c, f('gambe')); }
+  if (p) gambe(c => p.piede(c, f('piedi')));
+  if (b) b.busto(c, f('busto'));
+  for (const [s, a] of [[-1, bs], [1, bd]]) braccio(s, a, c => {
+    const z = chi === 'pinguino' ? pelo : zampa; tubo(c, 0, 64, 27, z); tondo(c, 0, 74, 17, z); if (z === '#fff' || z === pancia) linea(c, 'M-13 60Q-16 90 0 91T13 60', OMBRA, 2.5);
+    if (b) b.manica(c, f('busto')); if (m) m.mano(c, f('mani'), s);
+  });
+  if (di('collo')) di('collo').collo(c, f('collo'));
+  c.save(); c.translate(0, MENTO); c.rotate(P.testa || 0); c.translate(0, -MENTO);
+  if (TESTE[chi].complete) c.drawImage(TESTE[chi], -50 * KT, testaY(chi), 100 * KT, 100 * KT);
+  if (P.chiusi) for (const s of [-1, 1]) { const x = (50 - CHI[chi][4]) * KT * s, y = occhiY(chi); tondo(c, x, y, 11, chi === 'pinguino' ? '#fff' : chi === 'panda' ? '#2b2440' : pelo); linea(c, `M${x - 9} ${y}q9 8 18 0`, chi === 'panda' ? '#fff' : INK, 4); }
+  if (P.rosso) { c.globalAlpha = .4 * P.rosso; for (const s of [-1, 1]) tondo(c, 32 * s, occhiY(chi) + 24, 13, '#ff3b30'); c.globalAlpha = 1; }
+  if (di('occhi')) { c.save(); c.translate(0, occhiY(chi)); di('occhi').occhi(c, f('occhi'), (50 - CHI[chi][4]) * KT); c.restore(); }
+  if (di('testa')) { c.save(); c.translate(0, cimaY(chi) - (P.cappello || 0)); c.rotate((P.cappello || 0) * .004); di('testa').testa(c, f('testa')); c.restore(); }
+  c.restore();
+  if (T_) { const h = 78, dx = SPALLA[0] + sin(bd) * h - (SPALLA[0] + sin(.42) * h), dy = cos(bd) * h - cos(.42) * h; c.save(); if (indosso.tiene !== 'ombrello') c.translate(dx, dy); T_.davanti(c, f('tiene')); c.restore(); }
+}
+// un vestito da solo, centrato in 0,0 dentro un quadrato 100x100
+function capo(c, id, f) {
+  const q = CAPI[id], p = q.posto, dentro = (x, y, k, d) => posa(c, 0, 0, k, 0, c => { c.translate(-x, -y); d(c); });
+  if (p === 'testa') dentro(id === 'cuffia' ? 18 : 0, id === 'lana' ? -20 : -7, id === 'paglia' ? .55 : .62, c => q.testa(c, f));
+  if (p === 'occhi') dentro(0, 0, .92, c => q.occhi(c, f, 24));
+  if (p === 'collo') dentro(0, id === 'sciarpa' ? -148 : -171, id === 'sciarpa' ? .85 : 1.1, c => q.collo(c, f));
+  if (p === 'busto') dentro(0, -126, .62, c => { q.busto(c, f); for (const s of [-1, 1]) { c.save(); c.translate(SPALLA[0] * s, SPALLA[1]); c.rotate(-.5 * s); q.manica(c, f); c.restore(); } });
+  if (p === 'gambe') dentro(0, id === 'corti' ? -83 : -65, .82, c => { for (const s of [-1, 1]) { c.save(); c.translate(ANCA[0] * s, ANCA[1]); q.gamba(c, f); c.restore(); } q.bacino(c, f); });
+  if (p === 'piedi') dentro(3, id === 'stivali' || id === 'scarponi' ? 59 : 68, .88, c => { for (const s of [-1, 1]) { c.save(); c.translate(26 * s, 0); q.piede(c, f); c.restore(); } });
+  if (p === 'mani') dentro(0, 79, .95, c => { for (const s of [-1, 1]) { c.save(); c.translate(25 * s, 0); q.mano(c, f, s); c.restore(); } });
+  if (id === 'ombrello') posa(c, 0, 0, .3, .5, c => { c.translate(-79, 251); q.dietro(c, f); q.davanti(c); });
+  else if (p === 'tiene') dentro(76, id === 'orsetto' ? -84 : -78, .86, c => q.davanti(c, f));
+}
+
+/* ===== Il tempo che fa (nella finestra, nelle carte e fuori) ===== */
+function nuvola(c, x, y, k, f) { ovale(c, x, y, 50 * k, 20 * k, f); tondo(c, x - 18 * k, y - 12 * k, 20 * k, f); tondo(c, x + 12 * k, y - 18 * k, 26 * k, f); }
+const CIELI = { sole: ['#6cc9f7', '#cdf0ff'], pioggia: ['#7d93b5', '#b9c9dc'], neve: ['#a9c8e8', '#eaf4fd'], vento: ['#8fc7e6', '#ffe3bd'], notte: ['#1f2559', '#4b4c94'] }, FOGLIE = ['#e8672e', '#f2a02e', '#c94b32', '#d8b93a'];
+function cielo(c, m, w, h, t, u = Math.min(w, h) / 200, luna = true) {
+  const s = c.createLinearGradient(0, 0, 0, h); s.addColorStop(0, CIELI[m][0]); s.addColorStop(1, CIELI[m][1]); c.fillStyle = s; c.fillRect(0, 0, w, h);
+  if (m === 'sole') { const x = w * .78, y = h * .24; c.save(); c.translate(x, y); c.rotate(t * .15 * mosso); for (let i = 0; i < 10; i++) { c.rotate(TAU / 10); rett(c, -3 * u, -46 * u, 6 * u, 16 * u, 3 * u, '#ffd23f'); } c.restore(); tondo(c, x, y, 25 * u, '#ffd23f'); nuvola(c, w * .26 + sin(t * .3) * 6 * u, h * .24, .75 * u, '#fff'); }
+  if (m === 'pioggia' || m === 'neve') { const f = m === 'pioggia' ? '#5e7294' : '#fff'; nuvola(c, w * .25, h * .15, u, f); nuvola(c, w * .7, h * .2, 1.15 * u, f); }
+  if (m === 'vento') { nuvola(c, ((t * 30 * mosso * u) % (w + 120 * u)) - 60 * u, h * .2, .8 * u, '#fff'); }
+  if (m === 'notte') { for (let i = 0; i < 18; i++) tondo(c, (i * 97 + 31) % 200 / 200 * w, (i * 53 + 11) % 120 / 200 * h, (1.3 + .7 * sin(t * 1.5 + i)) * u, '#fff3b0'); if (luna) { tondo(c, w * .76, h * .24, 24 * u, '#fff0b8'); tondo(c, w * .76 + 11 * u, h * .24 - 7 * u, 21 * u, '#2a2f68'); } }
+}
+function cade(c, m, w, h, t, u = Math.min(w, h) / 200) {
+  if (!mosso) t = 3;
+  const n = m === 'vento' ? 12 : Math.min(90, 26 * Math.max(w, h) / Math.min(w, h) | 0);
+  if (m === 'pioggia') { c.strokeStyle = '#d8ecff'; c.lineWidth = 2.6 * u; c.lineCap = 'round'; c.beginPath(); for (let i = 0; i < n; i++) { const x = (i * 137.5) % (w + 20 * u), y = (i * 71 * u + t * 260 * u) % (h + 30 * u) - 20 * u; c.moveTo(x, y); c.lineTo(x - 3 * u, y + 13 * u); } c.stroke(); }
+  if (m === 'neve') for (let i = 0; i < n; i++) tondo(c, (i * 137.5 + sin(t + i) * 12 * u) % w, (i * 71 * u + t * (22 + i % 4 * 6) * u) % (h + 10 * u) - 5 * u, (2 + i % 3) * u, '#fff');
+  if (m === 'vento') for (let i = 0; i < n; i++) { const x = (i * 83 * u + t * (85 + i % 4 * 25) * u) % (w + 40 * u) - 20 * u; posa(c, x, h * (.15 + i * .37 % .75) + sin(t * 2 + i * 2) * 14 * u, u, t * 3 + i, c => forma(c, 'M-10 0Q0-9 10 0 0 9-10 0Z', FOGLIE[i % 4])); }
+}
+const SUOLO = { sole: '#ffe09a', pioggia: '#79b56a', neve: '#fff', vento: '#c9b54e', notte: '#363b7c' };
+
+/* ===== Stato ===== */
+const CHIAVE = 'vestipupazzo-1'; let fatti = {}; try { fatti = JSON.parse(localStorage.getItem(CHIAVE)).fatti || {}; } catch (e) { }
+const salva = () => { try { localStorage.setItem(CHIAVE, JSON.stringify({ fatti })); } catch (e) { } };
+let T = 0, modo = 'scelta', tm = 0, meteo = 'sole', libero = false, chi = 'gatto', indosso = {}, colori = {}, armadio = [], voli = [], presa = null, fermo = 0, rea = null, salto = 0, buffo = false, ultimo = '', sbircia = 0, scintille = [], festa = false, passiScena = 0, L = null;
+const NOMI = Object.keys(TEMPI);
+const vai = m => { modo = m; tm = 0; fermo = 0; };
+const adatto = id => CAPI[id].per.includes(meteo), stona = id => !adatto(id) && !CAPI[id].jolly;
+const manca = () => TEMPI[meteo].serve.map(id => CAPI[id].posto).filter(p => !(indosso[p] && adatto(indosso[p])) && !voli.some(v => v.su && CAPI[v.id].posto === p && adatto(v.id)));
+const pronto = () => !manca().length && !voli.length;
+const giusti = () => { const m = manca(); return TEMPI[meteo].serve.filter(id => m.includes(CAPI[id].posto) && !(presa && presa.id === id)); };
+
+function scelta() { libero = false; festa = false; voli = []; presa = null; vai('scelta'); if (window.Shell) Shell.indietro(null); }
+function vesti(m, lib = false) {
+  libero = lib; meteo = m; festa = false; voli = []; presa = null; rea = null; ultimo = '';
+  if (!lib || armadio.length !== TUTTI.length) { const prima = chi; chi = caso(Object.keys(CHI).filter(n => n !== prima)); indosso = {}; colori = {}; armadio = lib ? TUTTI : mescola([...TEMPI[m].serve, ...TEMPI[m].buffi]); }
+  vai('vesti'); misura(); if (window.Shell) Shell.indietro(scelta, 'Scegli il tempo');
+}
+
+/* ===== Misure ===== */
+function misura() {
+  const w = Base.w, h = Base.h, steso = w > h * 1.05, n = libero ? TUTTI.length : 8; let col, righe, cel, v, area, tin = null;
+  if (steso) {
+    if (libero) { const largo = w / h > 2; col = largo ? 7 : 5; righe = Math.ceil(n / col); cel = largo ? Math.min((h - 20) / righe, w * .47 / col) : Math.min((h - 92) / righe, w * .44 / col); const tw = largo ? 128 : 0; v = { w: cel * col + 16 + tw, h: cel * righe + 16 + (largo ? 0 : 68) }; v.x = w - v.w - 8; v.y = (h - v.h) / 2; tin = largo ? { x: v.x + v.w - tw - 4, y: v.y + 8, w: 62, h: cel * righe / 4, col: 2 } : { x: v.x + 8, y: v.y + 12 + cel * righe, w: cel * col / 8, h: 60, col: 8 }; }
+    else { col = 2; righe = 4; cel = (h - 32) / 4; v = { x: w - cel * 2 - 24, y: 8, w: cel * 2 + 16, h: h - 16 }; }
+    area = v.x;
+  } else {
+    col = libero ? 7 : 4; righe = Math.ceil(n / col); cel = Math.min(libero ? 100 : 150, (w - 32) / col, (h * .42 - 20) / righe); v = { w: cel * col + 16, h: cel * righe + 16 + (libero ? 70 : 0) }; v.x = (w - v.w) / 2; v.y = h - v.h - 8; area = w;
+    if (libero) tin = { x: v.x + 8, y: v.y + 12 + cel * righe, w: cel * col / 8, h: 62, col: 8 };
+  }
+  const py = steso ? h - 44 : v.y - 34, k = Math.min(1.6, (py - 16) / 410, area * .5 / 200);
+  const fw = Math.min(area * .31, 270), fh = Math.min(fw * 1.05, py * .5), pw = Math.min(area * .27, 200), ph = Math.min(pw * 2.1, py - 40);
+  L = { steso, v, col, righe, cel, tin, area, px: area * .49, py, k, fin: [12, Math.max(20, py * .08), fw, fh], por: [area - pw - 12, py - ph - 6, pw, ph] };
+  // le carte della scelta
+  const cw = steso ? Math.min((w - 80) / 3, (h - 60) / 2 * 1.45) : Math.min((w - 60) / 2, (h - 80) / 3 * 1.15), ch = steso ? cw / 1.45 : cw / 1.15, nc = steso ? 3 : 2;
+  L.carte = Array.from({ length: 6 }, (_, i) => [w / 2 + (i % nc - (nc - 1) / 2) * (cw + 20) - cw / 2, h / 2 + ((i / nc | 0) - (6 / nc - 1) / 2) * (ch + 20) - ch / 2, cw, ch]);
+}
+const cella = id => { const i = armadio.indexOf(id); return [L.v.x + 8 + L.cel * (i % L.col + .5), L.v.y + 8 + L.cel * ((i / L.col | 0) + .5)]; };
+const tintaXY = i => [L.tin.x + L.tin.w * (i % L.tin.col + .5), L.tin.y + L.tin.h * ((i / L.tin.col | 0) + .5)];
+const dentro = (x, y, [a, b, w, h], m = 0) => x > a - m && x < a + w + m && y > b - m && y < b + h + m;
+const centro = p => ({ testa: [0, cimaY(chi) - 10], occhi: [0, occhiY(chi)], collo: [0, -174], busto: [0, -136], gambe: [0, -62], piedi: [0, -12], mani: [70, -98], tiene: indosso.tiene === 'ombrello' ? [96, -250] : [78, -70] })[p];
+const nelMondo = ([x, y]) => [L.px + x * L.k, L.py + y * L.k];
+const ZONE = { testa: [62, 34], occhi: [48, 18], collo: [46, 16], busto: [58, 44], gambe: [54, 36], piedi: [62, 22], mani: [26, 26], tiene: [34, 46] };
+function sulVestito(x, y) {
+  const a = (x - L.px) / L.k, b = (y - L.py) / L.k;
+  for (const p of POSTI) if (indosso[p]) { const [cx, cy] = centro(p), [rx, ry] = ZONE[p], X = p === 'mani' ? Math.abs(a) : a; if (Math.abs(X - cx) < rx && Math.abs(b - cy) < ry) return p; }
+}
+const sulPupazzo = (x, y) => Math.abs(x - L.px) < 130 * L.k && y > L.py - 390 * L.k && y < L.py + 40;
+const cambiaXY = () => [L.px - 128 * L.k, L.py - 6];
+
+/* ===== Vestire e svestire ===== */
+function scintilla(x, y, n = 10) { for (let i = 0; i < n; i++) { const a = i / n * TAU + Math.random(), v = 70 + Math.random() * 120; scintille.push({ x, y, vx: cos(a) * v, vy: sin(a) * v - 50, t: 0, f: ['#ffd84d', '#ff8fb3', '#8fd3f4', '#fff'][i % 4] }); } }
+function togli(p, da) { const id = indosso[p]; if (!id) return; delete indosso[p]; voli.push({ id, da: da || nelMondo(centro(p)), a: cella(id), t: 0, su: false }); nota(520, .14, 0, 'triangle', .12, 300); }
+function metti(id, da) { const p = CAPI[id].posto; voli = voli.filter(v => v.id !== id); for (const v of voli.filter(v => v.su && CAPI[v.id].posto === p)) { v.su = false; v.da = v.xy || v.da; v.a = cella(v.id); v.t = 0; } if (indosso[p] && indosso[p] !== id) togli(p); voli.push({ id, da, a: nelMondo(centro(p)), t: 0, su: true }); nota(360, .14, 0, 'triangle', .12, 620); fermo = 0; }
+function indossato(id) {
+  indosso[CAPI[id].posto] = id; ultimo = id; salto = 1; const [x, y] = nelMondo(centro(CAPI[id].posto)); fermo = 0;
+  if (stona(id)) reagisci(CAPI[id].caldo && meteo === 'sole' ? 'suda' : { neve: 'trema', pioggia: 'bagna', vento: 'vola' }[meteo] || 'ride');
+  else { rea = null; scintilla(x, y); [659, 880].forEach((f, i) => nota(f, .2, i * .09, 'triangle', .15)); }
+  if (pronto()) [523, 659, 784, 1047].forEach((f, i) => nota(f, .24, .25 + i * .12));
+}
+function reagisci(tipo) {
+  rea = { tipo, t: 0 };
+  if (tipo === 'suda') [500, 440, 380].forEach((f, i) => nota(f, .3, i * .25, 'sine', .16, f * .7));
+  if (tipo === 'trema') for (let i = 0; i < 9; i++) nota(i % 2 ? 900 : 760, .05, i * .09, 'square', .05);
+  if (tipo === 'bagna') [900, 1100, 820, 1200].forEach((f, i) => nota(f, .09, i * .16, 'sine', .2, f * 1.6));
+  if (tipo === 'vola') nota(300, .9, 0, 'sine', .14, 900);
+  if (tipo === 'ride') [660, 780, 700, 830, 740].forEach((f, i) => nota(f, .09, i * .11, 'triangle', .12, f * 1.25));
+}
+function apriPorta() {
+  if (modo !== 'vesti' || voli.length) return;
+  if (!Object.keys(indosso).length) { reagisci('ride'); fermo = AIUTO * 2; return; }
+  buffo = !!manca().length || Object.values(indosso).some(stona); presa = null; vai('esce'); nota(220, .4, 0, 'triangle', .16, 330); [523, 659, 784].forEach((f, i) => nota(f, .2, .4 + i * .12));
+}
+
+/* ===== Tocchi ===== */
+const dita = e => Base.punto(e);
+function giu(e) {
+  const [x, y] = dita(e);
+  if (modo === 'scelta') { const i = L.carte.findIndex(q => dentro(x, y, q)); if (i >= 0) scegli(i); return; }
+  if (modo === 'fuori') { if (!festa) { scintilla(x, y, 8); salto = 1; nota(500 + Math.random() * 400, .15, 0, 'triangle', .14, 900); } return; }
+  if (modo !== 'vesti' || presa) return;
+  fermo = 0;
+  const { v } = L; let id = null, da = null, posto = null;
+  if (libero) {
+    const i = TINTE.findIndex((_, i) => { const [a, b] = tintaXY(i); return Math.abs(x - a) < L.tin.w / 2 && Math.abs(y - b) < L.tin.h / 2; });
+    if (i >= 0) { const id = indosso[ultimo && CAPI[ultimo].posto] === ultimo ? ultimo : Object.values(indosso)[0]; if (id) { colori[id] = TINTE[i]; scintilla(...nelMondo(centro(CAPI[id].posto)), 7); salto = .6; } nota(520 + i * 60, .16, 0, 'triangle', .16); return; }
+    const [a, b] = cambiaXY(); if (Math.hypot(x - a, y - b) < 46) { const n = Object.keys(CHI); chi = n[(n.indexOf(chi) + 1) % n.length]; salto = 1; reagisci('ride'); return; }
+  }
+  if (dentro(x, y, [v.x, v.y, v.w, v.h])) {
+    const i = lim((x - v.x - 8) / L.cel | 0, 0, L.col - 1) + L.col * lim((y - v.y - 8) / L.cel | 0, 0, L.righe - 1); id = armadio[i]; if (!id) return;
+    if (indosso[CAPI[id].posto] === id) { togli(CAPI[id].posto); return; }
+    if (voli.some(q => q.id === id && q.su)) return; da = cella(id);
+  } else {
+    posto = sulVestito(x, y);
+    if (posto) id = indosso[posto];
+    else if (sulPupazzo(x, y)) { salto = 1; reagisci('ride'); return; }
+    else if (dentro(x, y, L.por, 10)) { apriPorta(); return; }
+    else if (dentro(x, y, L.fin, 6)) { if (libero) { meteo = NOMI[(NOMI.indexOf(meteo) + 1) % 5]; } sbircia = 1; nota(700, .15, 0, 'sine', .16, 1000); return; }
+    else return;
+  }
+  presa = { id, posto, da, pid: e.pointerId, x, y, x0: x, y0: y, via: false }; voli = voli.filter(q => q.id !== id);
+  try { Base.canvas.setPointerCapture(e.pointerId); } catch (_) { }
+}
+function muovi(e) { if (!presa || e.pointerId !== presa.pid) return; const p = presa; [p.x, p.y] = dita(e); fermo = 0; if (!p.via && Math.hypot(p.x - p.x0, p.y - p.y0) > 14) { p.via = true; if (p.posto && indosso[p.posto] === p.id) delete indosso[p.posto]; nota(440, .08, 0, 'triangle', .1); } }
+function su(e) {
+  if (!presa || e.pointerId !== presa.pid) return; const p = presa; presa = null; fermo = 0;
+  if (!p.via) { if (e.type === 'pointercancel') return; if (p.posto) togli(p.posto); else metti(p.id, p.da); return; }
+  if (sulPupazzo(p.x, p.y) && e.type !== 'pointercancel') metti(p.id, [p.x, p.y]); else { voli.push({ id: p.id, da: [p.x, p.y], a: cella(p.id), t: 0, su: false }); nota(420, .14, 0, 'triangle', .1, 280); }
+}
+function scegli(i) { nota(660, .18, 0, 'triangle', .16, 880); if (i === 5) { armadio = []; vesti('sole', true); } else vesti(NOMI[i]); }
+
+/* ===== Passo ===== */
+function passo(dt) {
+  T += dt; tm += dt; salto = Math.max(0, salto - dt * 2.4); sbircia = Math.max(0, sbircia - dt * 1.5);
+  if (rea && (rea.t += dt) > 2) rea = null;
+  for (const s of scintille) { s.t += dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 150 * dt; } scintille = scintille.filter(s => s.t < 1);
+  for (const v of voli) { v.t += dt / .34; if (v.t >= 1) v.finito = true; }
+  const arrivati = voli.filter(v => v.finito); voli = voli.filter(v => !v.finito); for (const v of arrivati) if (v.su) indossato(v.id);
+  if (modo === 'vesti') { if (!presa && !voli.length) fermo += dt; if (!rea && fermo > 3 && (fermo % 7) < dt) { const s = Object.values(indosso).find(stona); if (s) reagisci(CAPI[s].caldo && meteo === 'sole' ? 'suda' : { neve: 'trema', pioggia: 'bagna', vento: 'vola' }[meteo] || 'ride'); } }
+  if (modo === 'esce' && tm > 1.9) { vai('fuori'); passiScena = 0; }
+  if (modo === 'fuori') { suoniScena(); if (tm > DURATA_SCENA && !festa) { festa = true; if (!libero) { fatti[meteo] = 1; salva(); } Base.fanfara(); Base.fine(() => { if (modo !== 'fuori') return; if (libero) vesti(meteo, true); else vesti(NOMI[(NOMI.indexOf(meteo) + 1) % 5]); }); } }
+}
+function suoniScena() {
+  if (festa) return; const n = Math.floor(tm / .7); if (n < passiScena) return; passiScena = n + 1;
+  if (buffo && tm > 2 && tm < 4.6) { nota(300 + n * 90, .3, 0, 'sine', .18, 700 - n * 40); return; }
+  const f = { sole: [523, 659, 784, 659], pioggia: [392, 523, 440, 587], neve: [784, 988, 880, 1175], vento: [587, 698, 880, 784], notte: [392, 330, 349, 294] }[meteo][n % 4];
+  nota(f, meteo === 'notte' ? .6 : .22, 0, meteo === 'notte' ? 'sine' : 'triangle', .13); if (meteo === 'pioggia') nota(900, .12, .32, 'sine', .16, 300);
+}
+
+/* ===== Fuori dalla porta: una scenetta per tempo ===== */
+const P0 = () => ({ bs: .42 + sin(T * 3) * .05, bd: .42 - sin(T * 3) * .05 });
+function met(c, x, y, k, P, rot = 0) { posa(c, x, y - sin(salto * Math.PI) * 34 * k * mosso, k, rot, c => pupazzo(c, chi, indosso, P)); }
+const ombra = (c, x, y, r) => ovale(c, x, y, r, r * .16, '#1c234026');
+const goccia = (c, x, y, k, f = '#5cc0f5') => forma2(c, x, y, k, 'M0-14Q12 2 9 9A9.500 9.500 0 0 1-9 9Q-12 2 0-14Z', f);
+const SCENE = {
+  sole(c, w, h, g, k, t, b) {
+    c.fillStyle = '#35b3dd'; c.fillRect(0, g - 95 * k, w, 200); for (let i = 0; i < 3; i++) linea(c, `M${w * (.1 + i * .33) + sin(t + i) * 14} ${g - (74 - i * 12) * k}q20-12 40 0t40 0`, '#fff9', 5); c.fillStyle = SUOLO.sole; c.beginPath(); c.moveTo(0, g - 40 * k); c.quadraticCurveTo(w * .5, g - 62 * k, w, g - 36 * k); c.lineTo(w, h); c.lineTo(0, h); c.fill();
+    // il castello di sabbia cresce
+    const cx = w / 2 + 190 * k, cr = dolce(t / 4), torre = (x, l, a) => { rett(c, cx + x * k, g + 34 * k - a * cr * k, l * k, a * cr * k + 2, 3, '#eebb62'); for (let i = 0; i < 3; i++) rett(c, cx + (x + i * l * .37) * k, g + (24 - a * cr) * k, l * .26 * k, 13 * k, 2, '#eebb62'); };
+    if (cr > .05) { torre(-66, 38, 92); torre(28, 38, 92); torre(-34, 68, 66); rett(c, cx - 13 * k, g + 34 * k - 32 * cr * k, 26 * k, 32 * cr * k, [13 * k, 13 * k, 0, 0], '#b57f34'); if (cr > .95) posa(c, cx - 47 * k, g - 68 * k, k, 0, c => { linea(c, 'M0 0V-46', INK, 4); forma(c, `M2-46Q22-${40 + sin(t * 5) * 5} 40-34L2-22Z`, '#f2524d'); }); }
+    const px = w / 2 - 30 * k; ombra(c, px, g + 4, 85 * k);
+    if (!b) { const j = Math.abs(sin(t * 4)) * 16 * mosso; met(c, px, g - j * k, k, { bs: 1.5 + sin(t * 8) * .5 * mosso, bd: .9 + sin(t * 8) * .4 * mosso, testa: sin(t * 4) * .05 }); const q = (t * .55) % 1, bx = px - (120 + 40 * sin(q * TAU)) * k; palla(c, bx, g - (24 + 190 * Math.abs(sin(t * 1.9)) * mosso) * k, 24 * k, t * 3); }
+    else { const su = t > 2.2 && t < 5.6; met(c, px, g, k, { bs: su ? 2.4 + sin(t * 9) * .3 * mosso : .2, bd: su ? 2.4 - sin(t * 9) * .3 * mosso : .2, testa: su ? 0 : sin(t * 5) * .12, rosso: t < 2.6 ? 1 : 0 }); if (t < 2.6) sudore(c, px, g, k, t); if (t > 1.2) { const x = mix(-150 * k, px, dolce((t - 1.2) / 1)), y = g - 450 * k; nuvola(c, x, y, 1.5 * k, '#9fb6d6'); linea(c, `M${x - 14 * k} ${y - 6 * k}v.1M${x + 14 * k} ${y - 6 * k}v.1M${x - 8 * k} ${y + 5 * k}q${8 * k} ${8 * k} ${16 * k} 0`, INK, 5 * k); if (su) for (let i = 0; i < 16; i++) goccia(c, x + (i * 37 % 150 - 75) * k, y + (20 + (i * 53 + t * 420) % 400) * k, .8 * k); } }
+  },
+  pioggia(c, w, h, g, k, t, b) {
+    c.fillStyle = '#6aa65c'; c.beginPath(); c.moveTo(0, g - 60 * k); c.quadraticCurveTo(w * .4, g - 110 * k, w, g - 50 * k); c.lineTo(w, h); c.lineTo(0, h); c.fill(); c.fillStyle = SUOLO.pioggia; c.fillRect(0, g - 26 * k, w, h);
+    const posti = [-190, 0, 190], pz = i => w / 2 + posti[i] * Math.min(k, w / 620); for (let i = 0; i < 3; i++) { ovale(c, pz(i), g + 8 * k, 88 * k * Math.min(1, w / 620 / k), 17 * k, '#5b93c9'); ovale(c, pz(i) - 12 * k, g + 5 * k, 50 * k, 8 * k, '#8fbde6'); }
+    const giro = [1, 2, 1, 0], n = Math.floor(t / .9), q = (t / .9) % 1, da = giro[n % 4], a = giro[(n + 1) % 4], v = dolce(lim((q - .25) / .75)), x = mix(pz(da), pz(a), v), alto = q > .25 ? sin(v * Math.PI) * 105 * k : 0;
+    rana(c, w / 2 - 285 * Math.min(k, w / 700), g + 40 * k, k * .8, t);
+    const spr = q < .45; if (spr && t > .5) for (let i = 0; i < 12; i++) { const f = (i / 11 - .5) * 2.4, r = q / .45; goccia(c, pz(da) + sin(f) * 120 * k * r, g - (cos(f) * 95 * r - 105 * r * r) * k, .8 * k * (1 - r * .5), '#a9d7f7'); }
+    if (!b) met(c, x, g - alto, k, { bs: 1.4 + sin(v * Math.PI) * 1.1, bd: 1.4 + sin(v * Math.PI) * 1.1, gs: sin(v * Math.PI) * .5, gd: sin(v * Math.PI) * .5 });
+    else { const scr = t > 4 && t < 5.4 && mosso ? sin(t * 40) * .1 : 0; met(c, w / 2, g, k, { bs: scr ? 1.2 : .3, bd: scr ? 1.2 : .3, testa: scr }, scr * .4); if (t < 5.2) for (let i = 0; i < 10; i++) goccia(c, w / 2 + (i * 41 % 130 - 65) * k, g - (340 - (i * 67 + t * 170) % 330) * k, .7 * k);
+      if (scr) for (let i = 0; i < 14; i++) { const r = (t * 2 + i * .13) % 1, f = i / 14 * TAU; goccia(c, w / 2 + cos(f) * (80 + 170 * r) * k, g - 200 * k + sin(f) * (80 + 130 * r) * k, .8 * k); }
+      if (t > 1.4) { const f = lim((t - 1.4) / .6), y = mix(-60, g - 392 * k, f * f); posa(c, w / 2, y, k, f < 1 ? 0 : sin(t * 14) * .16 * mosso, c => { forma(c, 'M36 0 62-20V20Z', '#ff9a3d'); ovale(c, 0, 0, 42, 24, '#ff9a3d'); tondo(c, -20, -5, 5, INK); linea(c, 'M4-12Q12 0 4 12', '#fff9', 5); }); } }
+  },
+  neve(c, w, h, g, k, t, b) {
+    for (const [x, q] of [[.08, 1.1], [.2, .8], [.86, .9], [.96, 1.2]]) posa(c, w * x, g - 40 * k, k * q, 0, c => { rett(c, -9, -20, 18, 40, 3, '#8a5f43'); for (let i = 0; i < 3; i++) { forma(c, `M${-62 + i * 13}${-14 - i * 46}H${62 - i * 13}L0 ${-92 - i * 40}Z`, '#3f8f6b'); forma(c, `M${-24 + i * 4} ${-62 - i * 42}Q0 ${-46 - i * 42} ${24 - i * 4} ${-62 - i * 42}L0 ${-92 - i * 40}Z`, '#fff'); } });
+    c.fillStyle = '#e3effa'; c.beginPath(); c.moveTo(0, g - 40 * k); c.quadraticCurveTo(w * .3, g - 90 * k, w, g - 34 * k); c.lineTo(w, h); c.lineTo(0, h); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.moveTo(0, g - 14 * k); c.quadraticCurveTo(w * .6, g - 40 * k, w, g - 8 * k); c.lineTo(w, h); c.lineTo(0, h); c.fill();
+    const nx = w / 2 + 125 * k, palle = [[0, -52, 62], [0, -142, 47], [0, -214, 36]], px = w / 2 - 95 * k;
+    palle.forEach(([, y, r], i) => { const f = lim((t - i * 1.25) / 1.1); if (f <= 0) return; const da = nx + 330 * k, x = mix(da, nx, dolce(f)), yy = i ? mix(-r - 6, y, dolce((f - .55) / .45)) : y; tondo(c, x, g + (yy + 14) * k, r * k * (.5 + f * .5), '#d5e4f3'); tondo(c, x - 4 * k, g + (yy + 11) * k, r * k * (.5 + f * .5) - 4 * k, '#fafdff'); });
+    if (t > 3.8) { const a = dolce((t - 3.8) * 2); c.globalAlpha = a; posa(c, nx, g + 14 * k, k, 0, c => { tondo(c, -12, -222, 5, INK); tondo(c, 12, -222, 5, INK); forma(c, 'M-4-214 38-206-4-203Z', '#ff8a2e'); linea(c, 'M-14-196Q0-186 14-196', INK, 4); for (const y of [-160, -138, -116]) tondo(c, 0, y, 5, INK); linea(c, `M-44-148-96-${178 + sin(t * 6) * 14 * mosso}M44-148 96-178`, '#8a5f43', 7); rett(c, -40, -182, 80, 18, 9, '#f2524d'); rett(c, 16, -176, 17, 48, 6, '#f2524d'); rett(c, -36, -254, 72, 10, 5, INK); rett(c, -24, -296, 48, 46, 5, INK); rett(c, -24, -264, 48, 9, 0, '#f2524d'); }); c.globalAlpha = 1; }
+    ombra(c, px, g + 4, 80 * k);
+    if (!b) met(c, px, g - Math.abs(sin(t * 4)) * (t > 3.8 ? 24 : 6) * k * mosso, k, t > 3.8 ? { bs: 2.5 + sin(t * 8) * .3 * mosso, bd: 2.5 - sin(t * 8) * .3 * mosso } : { bs: .5, bd: 1.35 + sin(t * 6) * .25 * mosso });
+    else { const cop = t < 4.6 ? dolce((t - 1) / 2) : 0, tr = t < 4.6 ? sin(t * 45) * 3 * mosso : 0; met(c, px + tr * k, g - (t > 4.6 ? Math.abs(sin(t * 5)) * 22 * mosso : 0) * k, k, { bs: t > 4.6 ? 2.4 : .15, bd: t > 4.6 ? 2.4 : .15 });
+      if (cop) { ovale(c, px + tr * k, g - 62 * k * cop, 92 * k, 84 * k * cop, '#f3f9ff'); ovale(c, px + tr * k, g - 46 * k * cop, 74 * k, 56 * k * cop, '#fff'); for (const q of [0, 1, 2]) tondo(c, px + tr * k, g - (40 + q * 30) * k * cop, 6 * k, INK); ovale(c, px + tr * k, g + (cimaY(chi) - 14) * k, 62 * k * cop, 22 * k * cop, '#fff'); }
+      if (t > 4.6 && t < 5.5) for (let i = 0; i < 16; i++) { const r = t - 4.6, f = i / 16 * TAU; tondo(c, px + cos(f) * (60 + 260 * r) * k, g - 150 * k + sin(f) * (60 + 200 * r) * k, 13 * k * (1 - r), '#fff'); } }
+  },
+  vento(c, w, h, g, k, t, b) {
+    c.fillStyle = '#b3a344'; c.beginPath(); c.moveTo(0, g - 50 * k); c.quadraticCurveTo(w * .7, g - 130 * k, w, g - 40 * k); c.lineTo(w, h); c.lineTo(0, h); c.fill(); c.fillStyle = SUOLO.vento; c.beginPath(); c.moveTo(0, g - 30 * k); c.quadraticCurveTo(w * .3, g - 50 * k, w, g - 20 * k); c.lineTo(w, h); c.lineTo(0, h); c.fill();
+    posa(c, w * .1, g - 20 * k, k * 1.1, sin(t * 2) * .03 * mosso, c => { linea(c, 'M0 10Q4-70 0-130M0-80 34-120M0-60-32-104', '#7d5638', 18); for (const [x, y, r, f] of [[-38, -140, 44, 0], [36, -150, 48, 1], [0, -186, 52, 2], [4, -132, 38, 1]]) tondo(c, x, y, r, FOGLIE[f]); });
+    for (let i = 0; i < 12; i++) posa(c, w * (i * .083 + .04), g + (18 + i * 17 % 40) * k, k * 1.3, i, c => forma(c, 'M-10 0Q0-9 10 0 0 9-10 0Z', FOGLIE[i % 4]));
+    const px = w / 2 - 50 * k;
+    if (!b) { const kx = px + Math.min(210 * k, w * .3) + sin(t * 1.3) * 40 * k * mosso, ky = Math.max(70, g - 440 * k) + sin(t * 2.1) * 26 * k * mosso, bd = 2.1 + sin(t * 3) * .15 * mosso, mx = px + (38 + sin(bd) * 78) * k, my = g + (-170 + cos(bd) * 78) * k; ombra(c, px, g + 4, 80 * k); met(c, px, g - Math.abs(sin(t * 4)) * 10 * k * mosso, k, { bs: 1 + sin(t * 4) * .3 * mosso, bd, gs: Math.max(0, sin(t * 4)) * .35 * mosso, gd: Math.max(0, -sin(t * 4)) * .35 * mosso, testa: -.06 }); linea(c, `M${mx} ${my}Q${(mx + kx) / 2} ${my + 20} ${kx} ${ky + 40 * k}`, '#fff', 3); aquilone(c, kx, ky, k, t); }
+    else { const v = dolce((t - .8) / 1) * (1 - dolce((t - 4.8) / .9)), y = v * (90 + sin(t * 3) * 18 * mosso); ombra(c, px, g + 4, (80 - v * 30) * k); posa(c, px + sin(t * 1.7) * 70 * k * v * mosso, g - (y + 0) * k, k, 0, c => { c.translate(0, -160); c.rotate(mosso ? v > .97 ? sin(t * 2.6) * .7 : sin(t * 2.6) * .7 * v : 0); c.translate(0, 160); pupazzo(c, chi, indosso, { bs: .42 + v * 1.4 + sin(t * 14) * .3 * v * mosso, bd: .42 + v * 1.4 - sin(t * 14) * .3 * v * mosso, gs: v * .4, gd: v * .4, cappello: v * (18 + sin(t * 9) * 6 * mosso) }); }); for (let i = 0; i < 5; i++) linea(c, `M${((i * 211 + t * 420 * mosso) % (w + 200)) - 160} ${g - (60 + i * 75) * k}h90q22-4 14-18-12-8-16 4`, '#ffffffa0', 5); }
+  },
+  notte(c, w, h, g, k, t, b) {
+    c.fillStyle = '#2b2f68'; c.beginPath(); c.moveTo(0, g - 10 * k); c.quadraticCurveTo(w * .5, g - 70 * k, w, g); c.lineTo(w, h); c.lineTo(0, h); c.fill(); c.fillStyle = SUOLO.notte; c.beginPath(); c.moveTo(0, g + 20 * k); c.quadraticCurveTo(w * .4, g - 14 * k, w, g + 34 * k); c.lineTo(w, h); c.lineTo(0, h); c.fill();
+    for (let i = 0; i < 5; i++) { const x = w * (i * .23 + .05), y = 90 + i * 47 % 130; linea(c, `M${x} 0V${y - 16}`, '#ffffff30', 2); forma2(c, x, y + sin(t * 1.4 + i) * 8 * mosso, .9 * k, STELLA, '#ffe98a'); }
+    // la luna fa da altalena
+    let a = sin(t * 1.5) * .13 * mosso; if (b && mosso && t > 2 && t < 4.4) a += dolce((t - 2) / 2.4) * TAU;
+    posa(c, w / 2, g - 128 * k, k, a, c => { forma(c, 'M-176-96A184 184 0 0 0 176-96 172 172 0 0 1-176-96Z', '#ffe9a0'); c.save(); c.translate(0, 64); pupazzo(c, chi, indosso, { bs: b && t < 5 ? 1.9 : .5, bd: b && t < 5 ? 1.9 : .5, gs: .25 + sin(t * 3) * .15 * mosso, gd: .25 - sin(t * 3) * .15 * mosso, testa: b ? sin(t * 6) * .06 * mosso : .12, chiusi: !b && t > 3.2 }); c.restore(); });
+    if (!b && t > 3.2) for (let i = 0; i < 3; i++) { const q = (t * .35 + i / 3) % 1; c.globalAlpha = sin(q * Math.PI) * .9; posa(c, w / 2 + (70 + q * 60) * k, g - (330 + q * 110) * k, k * (.5 + q * .7), 0, c => linea(c, 'M-14-14H14L-14 14H14', '#fff', 7)); c.globalAlpha = 1; }
+    const gx = w * .13, gy = g - 40 * k; posa(c, gx, gy + 58 * k, k, 0, c => { linea(c, 'M-160 0H80', '#5b4a55', 14); ovale(c, 0, -46, 38, 46, '#9c7a5c'); ovale(c, 0, -34, 24, 30, '#d9bd94'); forma(c, 'M-34-76-32-104-10-88ZM34-76 32-104 10-88Z', '#9c7a5c'); const ch = sin(t * .9) > .9; for (const s of [-1, 1]) { tondo(c, 15 * s, -68, 15, '#fff'); if (ch) linea(c, `M${15 * s - 9}-68h18`, INK, 4); else tondo(c, 15 * s, -68, 7, INK); } forma(c, 'M-6-60H6L0-48Z', '#ffa52e'); });
+  },
+};
+function palla(c, x, y, r, a) { c.save(); c.translate(x, y); c.rotate(a * mosso); tondo(c, 0, 0, r, '#fff'); for (let i = 0; i < 3; i++) { c.fillStyle = ['#f2524d', '#ffd23f', '#4a7df0'][i]; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, r, i * TAU / 3, i * TAU / 3 + TAU / 6); c.fill(); } c.restore(); }
+function rana(c, x, y, k, t) { posa(c, x, y - Math.abs(sin(t * 3)) * 26 * k * mosso, k, 0, c => { ovale(c, -26, -4, 16, 9, '#3f9a36'); ovale(c, 26, -4, 16, 9, '#3f9a36'); ovale(c, 0, -22, 34, 25, '#58b947'); for (const s of [-1, 1]) { tondo(c, 16 * s, -46, 12, '#58b947'); tondo(c, 16 * s, -47, 8, '#fff'); tondo(c, 17 * s, -47, 4, INK); } linea(c, 'M-16-22Q0-10 16-22', INK, 3); }); }
+function aquilone(c, x, y, k, t) { posa(c, x, y, k, .25 + sin(t * 2) * .15 * mosso, c => { const o = i => sin(t * 5 - i) * 12 * mosso; linea(c, `M0 52Q${20 + o(0)} 80 ${o(1)} 104T${o(2)} 156`, '#fff', 4); for (const [i, y] of [[0, 84], [1, 116], [2, 148]]) forma2(c, o(i) * .5 + 5, y, .6, 'M0 0-22-12V12ZM0 0 22-12V12Z', TINTE[i * 2]); forma(c, 'M0-60 44-8 0 54Z', '#ffd23f'); forma(c, 'M0-60-44-8 0 54Z', '#f2524d'); forma(c, 'M0-8 44-8 0 54Z', '#4fbf67'); forma(c, 'M0-8-44-8 0 54Z', '#4a7df0'); tondo(c, -12, -22, 4, '#fff'); tondo(c, 12, -22, 4, INK); }); }
+function sudore(c, x, y, k, t) { for (let i = 0; i < 6; i++) { const q = (t * .9 + i / 6) % 1, s = i % 2 ? 1 : -1; c.globalAlpha = 1 - q; goccia(c, x + s * (62 + q * 36) * k, y + (-300 + i * 14 - sin(q * Math.PI) * 26 + q * 46) * k, 1.05 * k); c.globalAlpha = 1; } }
+
+/* ===== Disegno ===== */
+const inRett = (c, x, y, w, h, r, d) => { c.save(); c.beginPath(); c.roundRect(x, y, w, h, r); c.clip(); c.translate(x, y); d(c); c.restore(); };
+const ESEMPI = [['sole', 'cane'], ['pioggia', 'panda'], ['neve', 'pinguino'], ['vento', 'volpe'], ['notte', 'coniglio']];
+function carte(c) {
+  c.fillStyle = '#fbe3ef'; c.fillRect(0, 0, Base.w, Base.h); for (let y = 40, i = 0; y < Base.h; y += 90) for (let x = 40 + (i++ % 2) * 45; x < Base.w; x += 90) forma2(c, x, y, .55, i % 2 ? STELLA : CUORE, '#f6d0e2');
+  L.carte.forEach(([x, y, w, h], i) => {
+    const k = Math.min(h / 425, w / 290); rett(c, x - 7, y - 1, w + 14, h + 14, 30, '#d58cb4'); rett(c, x - 7, y - 7, w + 14, h + 14, 30, '#fff');
+    inRett(c, x, y, w, h, 24, c => {
+      if (i < 5) { const [m, a] = ESEMPI[i], v = {}; for (const id of TEMPI[m].serve) v[CAPI[id].posto] = id; cielo(c, m, w, h, T + i); ovale(c, w / 2, h * 1.05, w * .75, h * .24, SUOLO[m]); posa(c, w / 2 - (m === 'pioggia' ? 16 * k : 0), h * .95, k, 0, c => pupazzo(c, a, v, { bs: .5 + sin(T * 2 + i) * .15 * mosso, bd: .5 }, {})); cade(c, m, w, h, T + i); }
+      else { TINTE.forEach((f, j) => { c.fillStyle = f; c.fillRect(j * w / 8, 0, w / 8 + 1, h); }); c.fillStyle = '#ffffff59'; c.fillRect(0, 0, w, h); posa(c, w * .5, h * .95, k, 0, c => pupazzo(c, 'gatto', { testa: 'corona', occhi: 'stelline', collo: 'farfallino', busto: 'cappotto', gambe: 'corti', piedi: 'stivali', mani: 'guanti' }, { bs: 2.3 + sin(T * 3) * .2 * mosso, bd: 2.3 - sin(T * 3) * .2 * mosso }, { cappotto: '#9a62dd', stivali: '#4fbf67' })); const u = h / 200; posa(c, w * .16, h * .3, u * .62, -.2, c => capo(c, 'maglietta', '#f2524d')); posa(c, w * .85, h * .3, u * .62, .2, c => capo(c, 'ombrello', '#4a7df0')); posa(c, w * .15, h * .74, u * .6, .1, c => capo(c, 'scarpe', '#ffd23f')); posa(c, w * .86, h * .75, u * .6, -.1, c => capo(c, 'sciarpa', '#2fb5c7')); }
+    });
+    if (fatti[NOMI[i]]) posa(c, x + w - 24, y + 24, 1.25, .15, c => { linea(c, STELLA, '#fff', 9); forma(c, STELLA, '#ffc928'); });
+  });
+}
+function stanza(c) {
+  const w = Base.w, h = Base.h, { v, fin, por, px, py, k } = L, notte = meteo === 'notte', apre = modo === 'esce' ? dolce(tm / .6) : 0;
+  c.fillStyle = notte ? '#8f86c4' : '#ffe6cf'; c.fillRect(0, 0, w, h); c.fillStyle = notte ? '#988fcd' : '#ffeedd'; for (let x = 0; x < w; x += 72) c.fillRect(x, 0, 36, h);
+  const pav = py - 22; c.fillStyle = notte ? '#7a5a78' : '#d99a66'; c.fillRect(0, pav, w, h); c.fillStyle = notte ? '#bdb4e6' : '#fff'; c.fillRect(0, pav - 12, w, 12); ovale(c, px, py + 2, 150 * k, 19 * k, notte ? '#6b77c9' : '#8fd0c8');
+  // finestra
+  { const [x, y, a, b] = fin, g = 1 + sbircia * .06 * sin(sbircia * 9); c.save(); c.translate(x + a / 2, y + b / 2); c.scale(g, g); c.translate(-x - a / 2, -y - b / 2); rett(c, x - 9, y - 9, a + 18, b + 18, 16, '#fff'); inRett(c, x, y, a, b, 9, c => { cielo(c, meteo, a, b, T); ovale(c, a * .5, b * 1.04, a * .8, b * .22, SUOLO[meteo]); cade(c, meteo, a, b, T); }); linea(c, `M${x + a / 2} ${y}V${y + b}M${x} ${y + b * .52}H${x + a}`, '#fff', 8); rett(c, x - 17, y + b + 5, a + 34, 14, 7, '#fff'); rett(c, x - 17, y + b + 15, a + 34, 5, 2, OMBRA); c.restore(); }
+  // porta
+  { const [x, y, a, b] = por, ok = pronto() && !presa; if (ok && modo === 'vesti') { c.globalAlpha = .55 + .35 * sin(T * 4) * mosso; rett(c, x - 24, y - 24, a + 48, b + 30, 28, '#ffe14d'); c.globalAlpha = 1; } rett(c, x - 11, y - 11, a + 22, b + 11, [18, 18, 0, 0], '#fff'); inRett(c, x, y, a, b, [10, 10, 0, 0], c => { cielo(c, meteo, a, b, T, a / 160); c.fillStyle = SUOLO[meteo]; c.fillRect(0, b * .8, a, b); cade(c, meteo, a, b, T, a / 160); });
+    const q = mix(1, .16, apre), pw = a * q, sk = apre * 16; c.fillStyle = '#e07a52'; c.beginPath(); c.moveTo(x + a, y); c.lineTo(x + a - pw, y - sk + (apre ? 10 : 0)); c.lineTo(x + a - pw, y + b + sk * .4); c.lineTo(x + a, y + b); c.fill(); if (apre < .5) { const X = x + a - pw; rett(c, X + pw * .15, y + b * .08, pw * .7, b * .34, 10, '#ffffff38'); rett(c, X + pw * .15, y + b * .52, pw * .7, b * .38, 10, '#0000001c'); posa(c, X + pw * .5, y + b * .25, a / 150, 0, c => { c.scale(q, 1); linea(c, 'M-24 0H20M4-17 22 0 4 17', '#fff', 11); }); } tondo(c, x + a - pw * .88, y + b * .5, 9, '#ffd84d'); }
+  // pupazzo
+  const vaP = modo === 'esce' ? dolce((tm - .5) / 1.2) : 0, pas = vaP > 0 && vaP < 1 ? sin(tm * 11) * mosso : 0, tr = rea && rea.tipo === 'trema' ? sin(T * 50) * 3.5 * mosso : 0, x = mix(px, por[0] + por[2] / 2, vaP) + tr * k, kk = mix(k, Math.min(k, por[3] / 400), vaP), y = mix(py, por[1] + por[3], vaP) - (sin(salto * Math.PI) * 20 * mosso + Math.abs(pas) * 10) * k;
+  ombra(c, x, mix(py, por[1] + por[3], vaP) + 3, 74 * kk);
+  const P = P0(), r = rea && rea.tipo; P.testa = r === 'suda' ? sin(T * 4) * .1 * mosso : r === 'ride' ? sin(T * 13) * .07 * mosso : 0; P.gs = Math.max(0, pas) * .35; P.gd = Math.max(0, -pas) * .35;
+  if (r === 'trema') { P.bs = P.bd = .12; } if (r === 'suda') P.rosso = 1; if (r === 'vola') { P.bs = P.bd = 1.3 + sin(T * 16) * .2 * mosso; P.cappello = 16 + sin(T * 12) * 7 * mosso; } if (r === 'bagna') P.bs = P.bd = 1.1; if (pronto() && modo === 'vesti' && !r) { P.bs = 1.9 + sin(T * 6) * .35 * mosso; P.bd = indosso.tiene ? .6 : 1.9 - sin(T * 6) * .35 * mosso; }
+  posa(c, x, y, kk, r === 'vola' ? .12 + sin(T * 5) * .05 * mosso : 0, c => pupazzo(c, chi, indosso, P));
+  if (r === 'suda') sudore(c, x, y, k, T);
+  if (r === 'trema') for (let i = 0; i < 6; i++) { const q = (T * .7 + i / 6) % 1, X = x + (i % 2 ? 1 : -1) * (84 + i * 6) * k, Y = y - (330 - q * 170) * k; c.globalAlpha = 1 - q; posa(c, X, Y, k, T, c => linea(c, 'M0-13V13M-11-6 11 6M-11 6 11-6', '#5fb3ea', 4)); c.globalAlpha = 1; }
+  if (r === 'bagna') { const Y = y - 415 * k; nuvola(c, x, Math.max(46 * k, Y), 1.2 * k, '#7d93b5'); for (let i = 0; i < 9; i++) goccia(c, x + (i * 41 % 110 - 55) * k, Math.max(46 * k, Y) + (22 + (i * 47 + T * 330) % 200) * k, .75 * k); }
+  if (r === 'vola') for (let i = 0; i < 6; i++) { const q = (T * .8 + i / 6) % 1; posa(c, x + (q - .5) * 420 * k, y - (60 + i * 52) * k + sin(q * 8) * 12, k * 1.2, T * 4 + i, c => forma(c, 'M-10 0Q0-9 10 0 0 9-10 0Z', FOGLIE[i % 4])); }
+  // armadio
+  c.save(); if (modo === 'esce') { const f = dolce(tm / .5); c.translate(L.steso ? f * (v.w + 30) : 0, L.steso ? 0 : f * (v.h + 30)); }
+  rett(c, v.x - 6, v.y - 2, v.w + 12, v.h + 12, 26, '#8b4a2c'); rett(c, v.x - 6, v.y - 6, v.w + 12, v.h + 12, 26, '#b96f42');
+  const luce = modo === 'vesti' && fermo > AIUTO && !libero ? giusti() : [];
+  for (const id of armadio) {
+    const [a, b] = cella(id), l = L.cel - 8, su = indosso[CAPI[id].posto] === id, fuori = su || (presa && presa.via && presa.id === id) || voli.some(q => q.id === id), q = luce.includes(id);
+    if (q) rett(c, a - l / 2 - 3, b - l / 2 - 3, l + 6, l + 6, 20, `rgba(255,225,77,${.75 + .25 * sin(T * 5) * mosso})`);
+    rett(c, a - l / 2 + (q ? 4 : 0), b - l / 2 + (q ? 4 : 0), l - (q ? 8 : 0), l - (q ? 8 : 0), 17, su ? '#c9a68f' : '#dcebf8');
+    c.save(); if (fuori) c.globalAlpha = .22; posa(c, a, b, l / 108 * (q ? 1 + .05 * sin(T * 5) * mosso : 1), 0, c => capo(c, id, tinta(id))); c.restore();
+    if (su) posa(c, a + l / 2 - 17, b + l / 2 - 17, Math.min(1, l / 100), 0, c => { tondo(c, 0, 0, 15, '#4cbf6b'); linea(c, 'M-7 0-2 6 8-6', '#fff', 5); });
+  }
+  if (libero) TINTE.forEach((f, i) => { const [a, b] = tintaXY(i), r = Math.min(L.tin.w, L.tin.h) / 2 - 5; tondo(c, a, b, r, '#fff'); tondo(c, a, b, r - 4, f); ovale(c, a - r * .3, b - r * .35, r * .22, r * .14, '#fff9', -.6); });
+  c.restore();
+  if (libero && modo === 'vesti') { const [a, b] = cambiaXY(), n = Object.keys(CHI), q = n[(n.indexOf(chi) + 1) % n.length]; tondo(c, a, b + 3, 36, OMBRA); tondo(c, a, b, 36, '#fff'); if (TESTE[q].complete) c.drawImage(TESTE[q], a - 23, b - 25, 46, 46); linea(c, `M${a - 27} ${b + 13}A30 30 0 0 0 ${a + 27} ${b + 13}M${a + 28} ${b + 25}v-13h-13`, '#c0689b', 5); }
+  // vestiti in volo e in mano
+  for (const q of voli) { const t = dolce(q.t), X = mix(q.da[0], q.a[0], t), Y = mix(q.da[1], q.a[1], t) - sin(t * Math.PI) * 50; q.xy = [X, Y]; posa(c, X, Y, mix(q.su ? L.cel / 108 : k * 1.5, q.su ? k * 1.5 : L.cel / 108, t), 0, c => capo(c, q.id, tinta(q.id))); }
+  if (presa && presa.via) posa(c, presa.x, presa.y - 14, Math.max(L.cel / 100, k * 1.3), sin(T * 5) * .06 * mosso, c => capo(c, presa.id, tinta(presa.id)));
+  if (modo === 'vesti' && fermo > AIUTO * 2 && !libero) { const g = giusti()[0], q = (T * .45) % 1; if (g) { const [a, b] = cella(g), [e, f] = nelMondo(centro(CAPI[g].posto)), t = dolce((q - .2) / .5); Base.mano(c, mix(a, e, t), mix(b, f, t)); } else { const [a, b, e, f] = por; Base.mano(c, a + e / 2, b + f * .5 + sin(T * 5) * 9 * mosso); } }
+}
+function fuori(c) {
+  const w = Base.w, h = Base.h, basso = h / w > 1.2, g = h * (basso ? .72 : .85), k = Math.min(basso ? 1.25 : 1.15, (g - 40) / 440, w / 480);
+  cielo(c, meteo, w, h, T, undefined, false); SCENE[meteo](c, w, h, g, k, tm, buffo); cade(c, meteo, w, h, T);
+}
+function disegna(c) {
+  if (!L) return;
+  if (modo === 'scelta') carte(c); else if (modo === 'fuori') fuori(c); else stanza(c);
+  // tendina rotonda tra la stanza e fuori
+  const q = modo === 'esce' && tm > 1.45 ? dolce((tm - 1.45) / .45) : modo === 'fuori' && tm < .5 ? 1 - dolce(tm / .5) : 0;
+  if (q) { const R = Math.hypot(Base.w, Base.h), [x, y] = modo === 'esce' ? [L.por[0] + L.por[2] / 2, L.por[1] + L.por[3] / 2] : [Base.w / 2, Base.h / 2]; c.fillStyle = '#c0689b'; c.beginPath(); c.rect(0, 0, Base.w, Base.h); c.arc(x, y, Math.max(0, R * (1 - q)), 0, TAU, true); c.fill(); }
+  for (const s of scintille) { c.globalAlpha = 1 - s.t; forma2(c, s.x, s.y, .55, STELLA, s.f); c.globalAlpha = 1; }
+}
+
+/* ===== Avvio ===== */
+const stile = document.createElement('style'); stile.textContent = '@media(max-height:480px){#fine{flex-direction:row;align-items:flex-start;padding:12px 18px}#fine p{font-size:34px}#fine button{align-self:flex-end;width:96px;height:72px;border-radius:26px}}'; 
+Base.avvia({ titolo: 'Vesti il Pupazzo', passo, disegna, misura }); document.head.append(stile);
+Base.canvas.addEventListener('pointerdown', e => { e.preventDefault(); giu(e); }); addEventListener('pointermove', muovi); addEventListener('pointerup', su); addEventListener('pointercancel', su);
+addEventListener('keydown', e => {
+  if (e.repeat || e.target.closest && e.target.closest('button')) return;
+  if (modo === 'scelta' && e.key >= '1' && e.key <= '6') return scegli(e.key - 1);
+  if (e.key !== ' ' && e.key !== 'Enter') return; e.preventDefault();
+  if (modo === 'scelta') scegli(0); else if (modo === 'vesti' && !voli.length) { const g = giusti()[0]; if (g) metti(g, cella(g)); else apriPorta(); }
+});
+</script>
+</body>
+</html>

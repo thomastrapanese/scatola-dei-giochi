@@ -10,6 +10,7 @@
 <script src="../../shell/plugin.js"></script>
 <script src="../../shell/base.js"></script>
 <script src="../../shell/animali.js"></script>
+<script src="../../shell/banda.js"></script>
 <script>
 /* ===== Cose facili da cambiare ===== */
 const MOSSA = .6;      // secondi per ogni casella
@@ -33,7 +34,7 @@ const { tondo, ovale, forma, linea, nota, calmo } = Base, INK = '#22304a';
 // Direzioni: 0 destra, 1 giù, 2 sinistra, 3 su. Ognuna ha il suo colore e la sua nota
 const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1];
 const COLORI = ['#ef4444', '#8b55d9', '#f59e0b', '#2f7bea'], NOTE = [523, 392, 440, 659];
-const PASSEGGERI = ['gatto', 'cane', 'coniglio', 'maiale', 'rana', 'leone', 'elefante', 'panda', 'pulcino', 'pinguino', 'volpe'];
+const PASSEGGERI = ['gatto', 'cane', 'coniglio', 'maiale', 'rana', 'leone', 'elefante', 'panda', 'pulcino', 'pinguino', 'foca', 'orso'];
 const mescola = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const rett = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
 const caso = i => { const s = Math.sin(i * 127.1 + 9) * 43758.5; return s - Math.floor(s); };
@@ -187,7 +188,7 @@ const vagone = i => [fila.x + fila.u * (1.35 + i + .5), fila.y];
 
 /* ===== Disegno ===== */
 const foto = {};
-for (const n in ANIMALI) { const m = new Image(); m.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 100 100">${ANIMALI[n][1]}</svg>`); foto[n] = m; }
+for (const n of [...PASSEGGERI, 'mucca']) { const m = new Image(); m.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 100 100">${BANDA.muso(n)}</svg>`); foto[n] = m; }
 const muso = (c, n, u, v, d) => { if (foto[n].complete) c.drawImage(foto[n], u - d / 2, v - d / 2, d, d); };
 const dove = (c, u, v, s, fai) => { c.save(); c.translate(u, v); c.scale(s, s); fai(); c.restore(); };
 const segno = (c, d, f) => { c.save(); c.rotate(d * Math.PI / 2); forma(c, 'M-29-10H1V-27L33 0 1 27V10H-29Z', f); c.restore(); };

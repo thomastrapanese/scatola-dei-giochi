@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Segui la Stellina</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&display=swap">
+</head>
+<body>
+<div id="scelta"><div id="carte"></div></div>
+<script src="../../shell/plugin.js"></script>
+<script src="../../shell/base.js"></script>
+<style>
+#scelta{position:fixed;inset:0;z-index:2;overflow:auto;display:flex;flex-direction:column;align-items:center;padding:16px}
+#scelta::before,#scelta::after{content:"";margin:auto}
+#carte{display:grid;gap:16px;--c:3;--l:calc((100vh - 60px)/2*1.5);grid-template-columns:repeat(var(--c),min(calc((100vw - 32px - (var(--c) - 1)*16px)/var(--c)),var(--l)))}
+#carte button{position:relative;background:#3d42a3;color:#fff;border-radius:24px;padding:0;box-shadow:0 7px 0 #14153f;overflow:hidden;transition:transform .15s;display:block}
+#carte button:active{transform:scale(.96)}
+#carte canvas{position:static;width:100%;height:auto;touch-action:manipulation}
+#carte.gruppi{--c:2}#carte.tre{--c:3;--l:62vh}
+#carte.linee{--c:3}
+#carte.segni{gap:10px;--c:9;--l:calc((100vh - 70px)/3)}
+#carte.cifre{--c:5;--l:calc((100vh - 60px)/2)}
+@media(orientation:portrait){#carte.gruppi{--c:1;--l:calc((100vh - 90px)/4*1.5)}#carte.linee{--c:2;--l:44vw}#carte.segni{--c:4;--l:24vw}#carte.cifre{--c:3;--l:30vw}}
+@media(prefers-reduced-motion:reduce){#carte button{transition:none}}
+</style>
+<script>
+/* Si trascina la stellina lungo il sentiero, un tratto alla volta: linee, lettere, numeri e il nome del bambino. */
+
+/* ===== Cose facili da cambiare ===== */
+const TOLLERANZA = 1.35; // quanto può allontanarsi il dito, in larghezze del sentiero
+const AIUTO = 4;         // secondi fermi prima che arrivi la manina
+const SERIE = 5;         // lettere o numeri prima della festa
+const LARGO = 23;        // larghezza del sentiero delle lettere (una lettera è alta 128)
+
+/* ===== I sentieri =====
+   Ogni voce è un elenco di tratti, nell'ordine e nel verso in cui si scrivono: dall'alto in basso, da sinistra a destra, i tondi in senso antiorario. */
+const spirale = (() => { let d = ''; for (let i = 0; i <= 120; i++) { const a = i / 120 * Math.PI * 4.5, r = 3 + i / 120 * 45; d += `${i ? 'L' : 'M'}${(80 + Math.cos(a) * r).toFixed(1)} ${(50 + Math.sin(a) * r).toFixed(1)}`; } return d; })();
+const LINEE = [
+  { d: ['M10 50H150'], c: '#ff8f4d' }, { d: ['M8 50Q26 -8 44 50T80 50T116 50T152 50'], c: '#4fc3f7' }, { d: ['M10 82L45 18L80 82L115 18L150 82'], c: '#ffd23c' },
+  { d: ['M6 80C6 8 55 8 55 80C55 8 105 8 105 80C105 8 154 8 154 80'], c: '#7ed957' }, { d: ['M80 6A44 44 0 0 0 80 94A44 44 0 0 0 80 6'], c: '#ff8fb3' }, { d: [spirale], c: '#b98cff', l: 11 },
+];
+const TONDO = 'M50 5C-6 5 -6 135 50 135C106 135 106 5 50 5', CI = 'M90 32C74 -4 12 -6 12 70C12 146 76 144 92 110';
+const LETTERE = {
+  A: ['M50 6L8 134', 'M50 6L92 134', 'M23 90H77'],
+  B: ['M16 6V134', 'M16 6H46C88 6 88 66 32 66C102 66 102 134 48 134H16'],
+  C: [CI],
+  D: ['M16 6V134', 'M16 6H36C112 6 112 134 36 134H16'],
+  E: ['M18 6V134', 'M18 6H86', 'M18 70H76', 'M18 134H86'],
+  F: ['M18 6V134', 'M18 6H86', 'M18 68H76'],
+  G: [CI, 'M58 80H92V134'],
+  H: ['M14 6V134', 'M86 6V134', 'M14 70H86'],
+  I: ['M50 6V134'],
+  J: ['M70 6V96C70 146 18 146 18 102'],
+  K: ['M18 6V134', 'M86 6L22 72L88 134'],
+  L: ['M20 6V134H86'],
+  M: ['M4 6V134', 'M4 6L50 84L96 6', 'M96 6V134'],
+  N: ['M12 6V134', 'M12 6L88 134V6'],
+  O: [TONDO],
+  P: ['M18 6V134', 'M18 6H46C96 6 96 76 46 76H18'],
+  Q: [TONDO, 'M58 98L94 138'],
+  R: ['M18 6V134', 'M18 6H46C94 6 94 70 44 70H24L88 134'],
+  S: ['M86 28C74 -6 14 -4 14 36C14 80 90 60 90 102C90 146 22 146 10 108'],
+  T: ['M8 6H92', 'M50 6V134'],
+  U: ['M14 6V88C14 150 86 150 86 88V6'],
+  V: ['M8 6L50 134L92 6'],
+  W: ['M-14 6L18 134L50 26L82 134L114 6'],
+  X: ['M12 6L88 134', 'M88 6L12 134'],
+  Y: ['M10 6L50 70', 'M90 6L50 70V134'],
+  Z: ['M12 6H88L12 134H88'],
+};
+const NUMERI = {
+  0: ['M50 5C4 5 4 135 50 135C96 135 96 5 50 5'],
+  1: ['M22 44L58 6V134'],
+  2: ['M14 38C16 -8 86 -8 86 38C86 74 30 100 12 134H90'],
+  3: ['M14 26C26 -6 86 -4 86 34C86 62 62 67 40 67C68 67 92 76 92 102C92 146 24 148 10 112'],
+  4: ['M58 6L10 92H94', 'M66 54V134'],
+  5: ['M24 6L18 62C50 44 92 56 92 94C92 144 28 150 10 116', 'M24 6H84'],
+  6: ['M78 8C34 20 12 62 12 96C12 148 90 148 90 96C90 50 20 50 14 90'],
+  7: ['M12 6H88L38 134', 'M34 74H82'],
+  8: ['M50 5C4 5 4 58 50 68C104 80 104 135 50 135C-4 135 -4 80 50 68C96 58 96 5 50 5'],
+  9: ['M86 40C86 -8 14 -8 14 40C14 86 86 86 86 40V134'],
+};
+const ACCENTI = { '\u0300': ['M34 -42L60 -20'], '\u0301': ['M66 -42L40 -20'], '\u0302': ['M26 -20L50 -42L74 -20'], '\u030c': ['M26 -42L50 -20L74 -42'], '\u0303': ['M22 -26C34 -50 62 -10 78 -36'], '\u0308': ['M30 -40V-26', 'M70 -40V-26'], '\u030a': ['M50 -50C30 -50 30 -20 50 -20C70 -20 70 -50 50 -50'], '\u0327': ['M52 142C74 150 62 172 38 164'] };
+const DOPPIE = { 'ß': 'SS', 'Æ': 'AE', 'Œ': 'OE', 'Ø': 'O', 'Ł': 'L', 'Đ': 'D', 'Ð': 'D', 'Þ': 'TH', 'ı': 'I' };
+const TINTE = ['#ff8f4d', '#4fc3f7', '#ffd23c', '#7ed957', '#ff8fb3', '#b98cff'];
+
+/* ===== Dai tratti ai punti ===== */
+const $ = id => document.getElementById(id), { tondo, linea } = Base, INK = '#22304a', calmo = Base.calmo, sin = Math.sin, cos = Math.cos, dist = Math.hypot;
+const lim = (v, a, b) => Math.max(a, Math.min(b, v));
+const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), misuratore = document.createElementNS('http://www.w3.org/2000/svg', 'path'); svg.style.cssText = 'position:absolute;width:0;height:0'; svg.append(misuratore); document.body.append(svg);
+function figura(id, tratti, colore, largo = LARGO) {
+  const f = { id, c: colore, largo, tratti: tratti.map(d => { misuratore.setAttribute('d', d); const L = misuratore.getTotalLength(), n = Math.max(2, Math.round(L / 2)), p = []; for (let i = 0; i <= n; i++) { const q = misuratore.getPointAtLength(L * i / n); p.push([q.x, q.y]); } return { d: new Path2D(d), p, L, u: L / n }; }) };
+  const X = f.tratti.flatMap(t => t.p.map(q => q[0])), Y = f.tratti.flatMap(t => t.p.map(q => q[1]));
+  f.x = Math.min(...X); f.y = Math.min(...Y); f.w = Math.max(...X) - f.x; f.h = Math.max(...Y) - f.y;
+  f.stelle = f.tratti.flatMap(t => { const n = Math.max(1, Math.round(t.L / 32)); return Array.from({ length: n + 1 }, (_, i) => punto(t, t.L * i / n)); }).filter((q, i, a) => a.findIndex(r => dist(r[0] - q[0], r[1] - q[1]) < 12) === i);
+  return f;
+}
+function punto(t, s) { const i = lim(s / t.u, 0, t.p.length - 1), a = Math.floor(i), b = Math.min(t.p.length - 1, a + 1), k = i - a; return [t.p[a][0] + (t.p[b][0] - t.p[a][0]) * k, t.p[a][1] + (t.p[b][1] - t.p[a][1]) * k]; }
+const verso = (t, s) => { const a = punto(t, s - 3), b = punto(t, s + 3); return Math.atan2(b[1] - a[1], b[0] - a[0]); };
+const GRUPPI = {
+  linee: LINEE.map((l, i) => figura('linea' + i, l.d, l.c, l.l || 15)),
+  lettere: Object.keys(LETTERE).map((k, i) => figura(k, LETTERE[k], TINTE[i % 6])),
+  numeri: Object.keys(NUMERI).map((k, i) => figura(k, NUMERI[k], TINTE[i % 6])),
+  nome: [],
+};
+function leggiNome(nome) { // accenti compresi; gli spazi restano come distanza, i segni senza sentiero si saltano
+  const f = []; let spazio = false;
+  for (const k of nome.toUpperCase().replace(/[^\x00-\x7f]/g, x => DOPPIE[x] || x).normalize('NFD')) {
+    if (ACCENTI[k]) { const u = f[f.length - 1]; if (u && u.base) { u.base = u.base.concat(ACCENTI[k]); } continue; }
+    if (LETTERE[k] || NUMERI[k]) { f.push({ k, base: LETTERE[k] || NUMERI[k], spazio }); spazio = false; } else if (/[\s'’\-]/.test(k)) spazio = f.length > 0;
+  }
+  return f.map((q, i) => Object.assign(figura('nome' + q.k, q.base, TINTE[i % 6]), { spazio: q.spazio }));
+}
+
+/* ===== Stato ===== */
+const KEY = 'seguistellina-1';
+let modo = 'scelta', gruppo = '', lista = [], inizio = 0, n = 0, quanti = 0, tr = 0, s = 0, sVista = 0, mt = 0, T = 0, fermo = 0, volo = null, mosso = false, scie = [], nota = 0, fatti = {}, ultima = 0;
+const dita = new Map();
+try { const q = JSON.parse(localStorage.getItem(KEY)); if (q && q.fatti && typeof q.fatti === 'object') fatti = q.fatti; } catch (e) { }
+const salva = () => { try { localStorage.setItem(KEY, JSON.stringify({ fatti })); } catch (e) { } };
+const attuale = () => lista[n], tratto = () => attuale().tratti[tr];
+const SCALA = [523, 587, 659, 784, 880, 1047, 1175, 1319];
+
+function comincia(g, da = 0) {
+  gruppo = g; lista = GRUPPI[g]; inizio = n = da; quanti = Math.min(g === 'nome' || g === 'linee' ? lista.length : SERIE, lista.length); $('scelta').hidden = true; $('fine').hidden = true; prepara();
+  if (window.Shell) Shell.indietro(() => g === 'nome' ? gruppi() : figure(g), 'Scegli un altro disegno');
+}
+function prepara() { modo = 'gioco'; tr = 0; s = sVista = mt = fermo = 0; volo = null; ultima = 0; scie = []; dita.clear(); avanzamento(0); }
+const contati = () => (n - inizio + lista.length) % lista.length;
+function avanzamento(piu) { Base.passi(gruppo === 'nome' ? 0 : contati() + piu, gruppo === 'nome' ? 0 : quanti); }
+
+/* ===== Il dito porta la stellina =====
+   Si guarda solo un pezzetto di sentiero davanti alla stellina: non torna indietro, non salta e, se il dito esce, aspetta. */
+function segui(x, y) {
+  if (modo !== 'gioco' || volo) return; const t = tratto(), f = attuale(), da = Math.floor(s / t.u), fino = Math.min(t.p.length - 1, da + Math.ceil(f.largo * 1.9 / t.u)); let m = 1e9, k = da;
+  for (let i = da; i <= fino; i++) { const d = dist(t.p[i][0] - x, t.p[i][1] - y); if (d < m) { m = d; k = i; } }
+  if (m > f.largo * TOLLERANZA || k * t.u <= s) return; avanza(k * t.u);
+}
+function avanza(dove) {
+  const t = tratto(); s = dove; fermo = 0; mosso = true;
+  if (s - ultima > 17) { ultima = s; Base.nota(SCALA[nota++ % SCALA.length], .16, 0, 'sine', .09); }
+  if (s >= t.L - Math.min(5, t.L * .3)) finisciTratto();
+}
+function finisciTratto() {
+  const t = tratto(), fine = t.p[t.p.length - 1], f = attuale(); s = sVista = t.L; scintille(fine[0], fine[1], 9); Base.nota(784, .2); Base.nota(1175, .3, .1);
+  if (tr < f.tratti.length - 1) { const a = f.tratti[tr + 1].p[0]; tr++; s = sVista = ultima = 0; volo = { da: fine, a, t: 0, d: calmo ? .01 : lim(dist(fine[0] - a[0], fine[1] - a[1]) / 260, .08, .5) }; return; } // la stellina vola all'inizio del tratto dopo
+  modo = 'luce'; mt = 0; dita.clear(); fatti[f.id] = 1; salva(); avanzamento(1); [523, 659, 784, 1047].forEach((q, i) => Base.nota(q, .35, .15 + i * .11));
+}
+function scintille(x, y, q) { if (calmo) return; for (let i = 0; i < q; i++) { const a = Math.random() * 7, v = 20 + Math.random() * 45; scie.push({ x, y, vx: cos(a) * v, vy: sin(a) * v, l: 1, c: TINTE[Math.random() * 6 | 0] }); } }
+function avanti() {
+  if (contati() + 1 < quanti) { n = (n + 1) % lista.length; prepara(); return; }
+  modo = 'festa'; mt = 0; Base.passi(0, 0); Base.fanfara(); const g = gruppo, poi = g === 'nome' || g === 'linee' ? 0 : (n + 1) % lista.length; Base.fine(() => comincia(g, poi));
+}
+
+/* ===== Aggiornamento ===== */
+function passo(dt) {
+  T += dt; mt += dt; if (modo === 'scelta') return;
+  fermo += dt; sVista += (s - sVista) * Math.min(1, dt * 22);
+  if (modo === 'gioco' && !calmo && s - sVista > .6 && Math.random() < dt * 40) { const [x, y] = punto(tratto(), sVista); scintille(x, y, 1); }
+  for (const p of scie) { p.x += p.vx * dt; p.y += p.vy * dt; p.l -= dt * 1.6; } scie = scie.filter(p => p.l > 0);
+  if (volo) { volo.t += dt / volo.d; if (volo.t >= 1) { volo = null; fermo = 0; } }
+  if (modo === 'luce') {
+    const q = +attuale().id; if (gruppo === 'numeri') for (let i = 0; i < q; i++) { const a = .7 + i * .22; if (mt >= a && mt - dt < a) Base.nota(SCALA[i % 8] , .25, 0, 'triangle', .13); } // tante stelle quante dice il numero
+    if (mt > (gruppo === 'nome' ? 1.7 : gruppo === 'numeri' ? 2.4 + q * .22 : 2.6)) avanti();
+  }
+}
+
+/* ===== Disegno ===== */
+let cielo = null, posto = null;
+function stella(c, x, y, r, f, a = 0) { c.fillStyle = c.strokeStyle = f; c.lineJoin = 'round'; c.lineWidth = r * .32; c.beginPath(); for (let i = 0; i < 10; i++) { const q = a + i * Math.PI / 5 - Math.PI / 2, k = i % 2 ? r * .48 : r * .9; c.lineTo(x + cos(q) * k, y + sin(q) * k); } c.closePath(); c.fill(); c.stroke(); }
+function stellina(c, x, y, r, sguardo = 0, a = 0) { // la protagonista
+  tondo(c, x, y, r * 1.75, '#ffe45c2e'); tondo(c, x, y, r * 1.35, '#ffe45c40'); stella(c, x, y, r * 1.1, '#e79a14', a); stella(c, x, y, r * .94, '#ffdc4a', a);
+  const dx = cos(sguardo) * r * .07, dy = sin(sguardo) * r * .07; for (const q of [-1, 1]) { tondo(c, x + q * r * .27 + dx, y - r * .02 + dy, r * .13, INK); tondo(c, x + q * r * .27 + dx * 1.6 + r * .04, y - r * .07 + dy * 1.6, r * .05, '#fff'); tondo(c, x + q * r * .46, y + r * .2, r * .09, '#ff8f6b'); }
+  c.strokeStyle = INK; c.lineWidth = r * .09; c.lineCap = 'round'; c.beginPath(); c.arc(x + dx, y + r * .13 + dy, r * .16, .2, Math.PI - .2); c.stroke();
+}
+function percorso(c, t, da, a) { c.beginPath(); const p = punto(t, da); c.moveTo(p[0], p[1]); for (let i = Math.ceil(da / t.u); i * t.u < a; i++) c.lineTo(t.p[i][0], t.p[i][1]); const q = punto(t, a); c.lineTo(q[0], q[1]); }
+function scia(c, f, t, prima, a) { // la coda arcobaleno
+  c.lineCap = c.lineJoin = 'round'; percorso(c, t, 0, a); c.strokeStyle = '#ffffff'; c.lineWidth = f.largo * .82; c.stroke(); c.lineWidth = f.largo * .62;
+  for (let q = 0; q < a; q += 6) { percorso(c, t, q, Math.min(a, q + 6.5)); c.strokeStyle = `hsl(${(20 + (prima + q) * 1.1) % 360} 95% 64%)`; c.stroke(); }
+}
+function costellazione(c, f, luce, k = 1) { // luce: 0-1, k: quanto si muove
+  c.lineCap = c.lineJoin = 'round'; for (const [w, q] of [[f.largo * 1.1, f.c + '30'], [f.largo * .6, f.c + '66'], [f.largo * .22, '#fff']]) { c.globalAlpha = luce; c.strokeStyle = q; c.lineWidth = w; for (const t of f.tratti) c.stroke(t.d); }
+  f.stelle.forEach(([x, y], i) => { const p = .5 + sin(T * 6 - i * .8) * .5 * k; stella(c, x, y, f.largo * (.27 + p * .16) * luce, i % 2 ? '#fff6c2' : '#ffdc4a', sin(T * 2 + i) * .3 * k); }); c.globalAlpha = 1;
+}
+function riga(c, figure, X, Y, W, H, come, unaRiga) { // più figure affiancate, nella misura più grande che ci sta
+  const alt = Math.max(...figure.map(f => f.y + f.h)) - Math.min(...figure.map(f => f.y)), su = Math.min(...figure.map(f => f.y)), D = 34, largo = (f, i) => f.w + D + (f.spazio && i ? 44 : 0); let m = { k: 0 };
+  for (let r = 1; r <= (unaRiga ? 1 : 3); r++) { const per = Math.ceil(figure.length / r), righe = []; for (let i = 0; i < figure.length; i += per) righe.push(figure.slice(i, i + per)); const lar = Math.max(...righe.map(q => q.reduce((a, f, i) => a + largo(f, i), 0))), k = Math.min(W / lar, H / (righe.length * (alt + D))); if (k > m.k) m = { k, righe }; }
+  let y = Y + H / 2 - m.righe.length * (alt + D) * m.k / 2, j = 0;
+  for (const q of m.righe) { let x = X + W / 2 - q.reduce((a, f, i) => a + largo(f, i), 0) * m.k / 2; q.forEach((f, i) => { if (f.spazio && i) x += 44 * m.k; const salto = come === 'festa' && !calmo ? sin(T * 4 - j * .6) * 9 : 0; c.save(); c.translate(x + D / 2 * m.k, y + D / 2 * m.k + salto); c.scale(m.k, m.k); c.translate(-f.x, -su); if (come === 'festa') costellazione(c, f, 1, calmo ? 0 : 1); else come(c, f, j); c.restore(); x += (f.w + D) * m.k; j++; }); y += (alt + D) * m.k; }
+}
+function semplice(c, f, colore, w = f.largo) { c.lineCap = c.lineJoin = 'round'; c.strokeStyle = colore; c.lineWidth = w; for (const t of f.tratti) c.stroke(t.d); }
+function misura() {
+  const w = Base.w, h = Base.h, d = Base.canvas ? Base.canvas.width / w : 1; cielo = document.createElement('canvas'); cielo.width = Math.max(1, w * d); cielo.height = Math.max(1, h * d); const c = cielo.getContext('2d'); c.scale(d, d);
+  const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#17184a'); g.addColorStop(.65, '#34378c'); g.addColorStop(1, '#6a55ae'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+  for (let i = 0; i < 110; i++) tondo(c, i * .618034 % 1 * w, i * .381 % 1 * h * .92 + i % 7, .8 + i % 4 * .6, `rgba(255,255,255,${.25 + i % 5 * .11})`);
+  const lx = w - 66, ly = 74; tondo(c, lx, ly, 60, '#fff3b01c'); tondo(c, lx, ly, 38, '#fff0b3'); for (const [x, y, r] of [[-12, -8, 8], [13, 6, 6], [-6, 16, 5]]) tondo(c, lx + x, ly + y, r, '#eed98c');
+  for (const [y, a, f] of [[30, 16, '#2c2f78'], [14, 12, '#212460']]) { c.fillStyle = f; c.beginPath(); c.moveTo(0, h); for (let x = 0; x <= w + 20; x += 20) c.lineTo(x, h - y - sin(x / 90 + y) * a); c.lineTo(w, h); c.fill(); }
+}
+function disponi(f) { // la figura al centro, più grande possibile
+  const w = Base.w, h = Base.h, su = gruppo === 'nome' ? 92 : h > w ? 78 : 42, lato = gruppo === 'linee' || h > w ? 44 : 110, giu = 24, m = f.largo * 1.15, k = Math.min((w - lato * 2) / (f.w + m), (h - su - giu) / (f.h + m), gruppo === 'linee' ? 6 : 5);
+  return posto = { k, x: w / 2 - (f.x + f.w / 2) * k, y: su + (h - su - giu) / 2 - (f.y + f.h / 2) * k };
+}
+function disegna(c) {
+  const w = Base.w, h = Base.h; c.drawImage(cielo, 0, 0, w, h);
+  if (!calmo) for (let i = 0; i < 9; i++) { const p = .5 + sin(T * 1.6 + i * 2.1) * .5; stella(c, (i * .618 + .11) % 1 * w, (i * .283 + .06) % .8 * h, 2 + p * 4, '#ffffff66'); }
+  if (modo === 'scelta') return;
+  if (modo === 'festa') { const o = h > w; riga(c, Array.from({ length: quanti }, (_, i) => lista[(inizio + i) % lista.length]), 30, h * (o ? .24 : .375), w - 60, h * (o ? .46 : .285), 'festa', gruppo === 'nome'); return; }
+  const f = attuale(), P = disponi(f); if (gruppo === 'nome') riga(c, lista, 40, 8, w - 180, 74, (c, g, i) => semplice(c, g, i < n || i === n && modo === 'luce' ? g.c : i === n ? '#fff' : '#ffffff40', 20), true);
+  c.save(); c.translate(P.x, P.y); c.scale(P.k, P.k);
+  if (modo === 'luce') {
+    const e = Math.min(1, mt * 2.5), cx = f.x + f.w / 2, cy = f.y + f.h / 2; if (!calmo) { c.translate(cx, cy); c.rotate(sin(mt * 5) * .07 * e); const z = 1 + sin(mt * 7) * .03 * e; c.scale(z, z); c.translate(-cx, -cy); }
+    let prima = 0; c.globalAlpha = 1 - e; if (e < 1) for (const t of f.tratti) { scia(c, f, t, prima, t.L); prima += t.L; } c.globalAlpha = 1; costellazione(c, f, e, calmo ? 0 : 1);
+  } else {
+    c.lineCap = c.lineJoin = 'round'; for (const [z, q] of [[1.5, '#8f9bff1c'], [1.22, '#8f9bff3a'], [1, '#6d76dd']]) for (const t of f.tratti) { c.strokeStyle = q; c.lineWidth = f.largo * z; c.stroke(t.d); }
+    const t = tratto(); c.strokeStyle = '#c9d0ff'; c.lineWidth = f.largo; c.stroke(t.d); c.strokeStyle = '#8089ea'; c.lineWidth = f.largo * .84; c.stroke(t.d); // il tratto da fare adesso è più chiaro
+    let prima = 0; for (let i = 0; i < tr; i++) { scia(c, f, f.tratti[i], prima, f.tratti[i].L); prima += f.tratti[i].L; }
+    const fine = t.p[t.p.length - 1]; tondo(c, fine[0], fine[1], f.largo * .3, '#ffffff'); tondo(c, fine[0], fine[1], f.largo * .19, '#ff7a3d'); // il traguardo
+    const passoF = f.largo * 1.15, corsa = calmo ? 0 : T * 14 % passoF; c.lineWidth = f.largo * .13; for (let q = passoF * .6 + corsa; q < t.L - f.largo * .6; q += passoF) { if (q < sVista + f.largo * .5) continue; const [x, y] = punto(t, q), a = verso(t, q), r = f.largo * .17; c.strokeStyle = '#fff'; c.save(); c.translate(x, y); c.rotate(a); c.beginPath(); c.moveTo(-r * .6, -r); c.lineTo(r * .6, 0); c.lineTo(-r * .6, r); c.stroke(); c.restore(); }
+    if (!volo && sVista > 0) scia(c, f, t, prima, sVista);
+    if (!calmo && !volo && fermo > .5) { const lung = t.L - sVista, k = (fermo - .5) * 75 % (lung + 50); for (let i = 0; i < 6; i++) { const q = k - i * 5; if (q > 0 && q < lung) { const [x, y] = punto(t, sVista + q); c.globalAlpha = 1 - i / 6; tondo(c, x, y, f.largo * (.24 - i * .025), '#ffe45c'); } } c.globalAlpha = 1; } // una luce corre e fa vedere la strada
+    let x, y, a = 0, r = f.largo * .78; if (volo) { const e = Math.min(1, volo.t); x = volo.da[0] + (volo.a[0] - volo.da[0]) * e; y = volo.da[1] + (volo.a[1] - volo.da[1]) * e - sin(e * Math.PI) * 14; a = e * Math.PI * .8; } else { [x, y] = punto(t, sVista); if (!calmo) { a = sin(T * 3) * .12; if (!dita.size) r *= 1 + sin(T * 5) * .07; } }
+    for (const p of scie) { c.globalAlpha = p.l; stella(c, p.x, p.y, 3.4 * p.l + 1, p.c, p.l * 4); } c.globalAlpha = 1;
+    stellina(c, x, y, r, verso(t, sVista), a); c.restore();
+    if (!volo && (fermo > AIUTO || !mosso && fermo > 1)) { const q = calmo ? 0 : lim((fermo % 2.6 - .4) / 1.6, 0, 1), [mx, my] = punto(t, Math.min(t.L, sVista + q * 60)); Base.mano(c, P.x + mx * P.k, P.y + my * P.k + 8); }
+    return;
+  }
+  c.restore();
+  if (gruppo === 'numeri') { const q = +f.id, o = h > w; for (let i = 0; i < q; i++) { const e = lim((mt - .7 - i * .22) * 4, 0, 1); if (!e) continue; const sin_ = i % 2 ? 1 : -1, r = i >> 1, x = o ? w / 2 + (i - (q - 1) / 2) * Math.min(58, (w - 60) / q) : w / 2 + sin_ * (P.k * 50 + 100 + (r % 2) * 80), y = o ? h - 50 : h * .2 + r * h * .15; stellina(c, x, y, (o ? 20 : 30) * e * (2 - e)); } }
+}
+
+/* ===== Scelta ===== */
+function carta(nome, W, H, dis, fai, stellato) {
+  const b = document.createElement('button'), v = document.createElement('canvas'); v.width = W; v.height = H; b.setAttribute('aria-label', nome); b.append(v); const c = v.getContext('2d'), g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#3a3e9c'); g.addColorStop(1, '#6458bd'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+  for (let i = 0; i < 22; i++) tondo(c, i * .618 % 1 * W, i * .37 % 1 * H, 1.5 + i % 3, '#ffffff55'); dis(c); if (stellato) stella(c, W - 30, 30, 18, '#ffdc4a'); b.onclick = fai; $('carte').append(b);
+}
+const icona = (c, f, W, H, a) => riga(c, f, 14, 14, W - 28, H - 28, a, true), colorata = (c, f) => { semplice(c, f, '#ffffff', f.largo * 1.25); semplice(c, f, f.c, f.largo * .85); };
+function gruppi() { // prima schermata: linee, lettere, numeri, nome
+  modo = 'scelta'; gruppo = ''; dita.clear(); Base.passi(0, 0); $('fine').hidden = true; $('scelta').hidden = false; $('carte').className = GRUPPI.nome.length ? 'gruppi' : 'gruppi tre'; $('carte').textContent = ''; const L = GRUPPI.lettere, N = GRUPPI.numeri, l = GRUPPI.linee;
+  if (GRUPPI.nome.length) carta('Il tuo nome', 480, 320, c => { icona(c, GRUPPI.nome, 480, 300, colorata); stellina(c, 440, 272, 26); }, () => comincia('nome'));
+  carta('Linee', 480, 320, c => { c.save(); c.translate(52, -14); c.scale(2.3, 2.3); colorata(c, l[1]); c.translate(0, 72); colorata(c, l[2]); c.restore(); const [x, y] = l[1].tratti[0].p[0]; stellina(c, 52 + x * 2.3, y * 2.3 - 14, 34); }, () => figure('linee'));
+  carta('Lettere', 480, 320, c => icona(c, [L[0], L[1], L[2]], 480, 320, colorata), () => figure('lettere'));
+  carta('Numeri', 480, 320, c => icona(c, [N[1], N[2], N[3]], 480, 320, colorata), () => figure('numeri'));
+  if (window.Shell) Shell.indietro(null);
+}
+function figure(g) {
+  modo = 'scelta'; gruppo = ''; dita.clear(); Base.passi(0, 0); $('fine').hidden = true; $('scelta').hidden = false; $('scelta').scrollTop = 0; $('carte').className = g === 'linee' ? 'linee' : g === 'numeri' ? 'segni cifre' : 'segni'; $('carte').textContent = '';
+  GRUPPI[g].forEach((f, i) => { const W = g === 'linee' ? 480 : 240, H = g === 'linee' ? 320 : 240; carta(g === 'linee' ? ['Linea dritta', 'Onde', 'Zigzag', 'Montagne', 'Cerchio', 'Spirale'][i] : f.id, W, H, c => icona(c, [f], W, H, colorata), () => comincia(g, i), fatti[f.id]); });
+  if (window.Shell) Shell.indietro(gruppi, 'Torna alla scelta');
+}
+
+/* ===== Nome del bambino: cambia dalla barra anche mentre si gioca ===== */
+let nomeLetto = '';
+function nuovoNome(p) {
+  if (p === nomeLetto) return; nomeLetto = p; GRUPPI.nome = leggiNome(p);
+  if (gruppo === 'nome') GRUPPI.nome.length ? comincia('nome') : gruppi(); else if (modo === 'scelta' && $('carte').classList.contains('gruppi')) gruppi();
+}
+if (window.Shell) { const collega = Shell.collega; Shell.collega = f => collega(d => { f(d); nuovoNome(d.pilota); }); } // Shell tiene una sola funzione, quella di Base: ci si aggancia
+
+/* ===== Avvio, dita e tasti ===== */
+Base.avvia({ titolo: 'Segui la Stellina', passo, disegna, misura });
+const qui = e => { const [x, y] = Base.punto(e); return posto ? [(x - posto.x) / posto.k, (y - posto.y) / posto.k] : [-999, -999]; };
+Base.canvas.addEventListener('pointerdown', e => { e.preventDefault(); if (modo !== 'gioco') return; const p = qui(e); dita.set(e.pointerId, p); segui(...p); });
+Base.canvas.addEventListener('pointermove', e => {
+  const a = dita.get(e.pointerId); if (!a || modo !== 'gioco') return; const b = qui(e), q = Math.max(1, Math.ceil(dist(b[0] - a[0], b[1] - a[1]) / 4)), t = tr; dita.set(e.pointerId, b);
+  for (let i = 1; i <= q && modo === 'gioco' && tr === t; i++) segui(a[0] + (b[0] - a[0]) * i / q, a[1] + (b[1] - a[1]) * i / q); // anche se il dito è veloce si seguono tutti i punti
+});
+for (const k of ['pointerup', 'pointercancel']) addEventListener(k, e => dita.delete(e.pointerId));
+addEventListener('keydown', e => { if (modo !== 'gioco' || volo || e.metaKey || e.ctrlKey || e.altKey || !(e.key === ' ' || e.key.startsWith('Arrow'))) return; e.preventDefault(); avanza(Math.min(tratto().L, s + 7)); }); // spazio o frecce: la stellina va avanti
+gruppi();
+</script>
+</body>
+</html>

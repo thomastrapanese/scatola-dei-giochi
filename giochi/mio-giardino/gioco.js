@@ -1,5 +1,5 @@
 Menu.registra({
-  nome: 'Frittelle per Due',
-  colore: '#ff8a5c',
+  nome: 'Il Mio Giardino',
+  colore: '#4f9d3a',
   copertina: 'copertina.jpg',
 });

@@ -53,6 +53,7 @@ header{position:relative;z-index:4;flex:none;display:flex;justify-content:center
 
 <script src="../../shell/plugin.js"></script>
 <script src="../../shell/animali.js"></script>
+<script src="../../shell/banda.js"></script>
 <script>
 /* ===== Cose facili da cambiare ===== */
 const LIVELLI = [3, 4, 6, 8];   // coppie da trovare
@@ -60,7 +61,7 @@ const GUARDA = 1300;            // millisecondi in cui due carte diverse restano
 const AIUTO = 6000;             // dopo quanto la carta giusta comincia a muoversi
 
 const NOMI = Object.keys(ANIMALI);
-const faccia = n => `<svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="${ANIMALI[n][0]}"/>${ANIMALI[n][1]}</svg>`;
+const faccia = n => `<svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="${ANIMALI[n][0]}"/>${BANDA.muso(n)}</svg>`;
 const DORSO = `<svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="#ff7a3d"/><g fill="#ff9560">${[[14, 14], [86, 14], [14, 86], [86, 86]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="9"/>`).join('')}</g><g fill="#fff1de"><ellipse cx="50" cy="61" rx="17" ry="14"/><ellipse cx="27" cy="47" rx="7" ry="9"/><ellipse cx="41" cy="34" rx="7" ry="10"/><ellipse cx="59" cy="34" rx="7" ry="10"/><ellipse cx="73" cy="47" rx="7" ry="9"/></g></svg>`;
 
 /* ===== Suoni sintetizzati: ogni animale ha il suo motivetto ===== */

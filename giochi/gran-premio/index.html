@@ -61,10 +61,10 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 /* ===== Scuderie inventate ===== */
 const TEAMS = [
-  { nome:'Saetta Mandarino', a:'#ff7a1a', b:'#2a3fd0', casco:'stella', num:4 },
+  { nome:'Mandarino Turbo', a:'#ff7a1a', b:'#2a3fd0', casco:'stella', num:4 },
   { nome:'Squalo Blu', a:'#1f8fe8', b:'#ffffff', casco:'squalo', num:7 },
-  { nome:'Gatto Turbo', a:'#ff6fae', b:'#5b2bb5', casco:'gatto', num:9 },
-  { nome:'Dino Racing', a:'#37b84a', b:'#ffd21f', casco:'dino', num:3 },
+  { nome:'Gatto Razzo', a:'#ff6fae', b:'#5b2bb5', casco:'gatto', num:3 },
+  { nome:'Dino Racing', a:'#37b84a', b:'#ffd21f', casco:'dino', num:9 },
   { nome:'Lampone Volante', a:'#8a3fe0', b:'#4fe0c8', casco:'unicorno', num:8 },
   { nome:'Ape Veloce', a:'#ffd21f', b:'#1c1b2e', casco:'ape', num:2 },
 ];
@@ -251,9 +251,10 @@ function start() {
 function burst(x, y, n, cols, pow = 240) { for (let i = 0; i < (calm ? n / 3 : n); i++) { const a = Math.random() * TAU, v = pow * (.3 + Math.random()); bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - pow * .5, r: 4 + Math.random() * 6, c: pick(cols), l: .8 + Math.random() * .8 }); } }
 function pitPlace() { const k = Math.min(vw / 400, vh / 380, 2.1), e = mt < .7 ? Math.pow(1 - mt / .7, 2) : 0, out = doneT > .7 ? Math.pow((doneT - .7) * 2.2, 2) : 0; return { k, x: vw / 2 - e * vw + out * vw, y: vh * .55 }; }
 function changeTyre(i) { if (i < 0 || wheels[i] || doneT) return; wheels[i] = 1; pop[i] = 1; idle = 0; sfx.drill(); const q = pitPlace(); burst(q.x + TYRES[i][0] * q.k, q.y + TYRES[i][1] * q.k, 16, ['#ffd21f', '#fff', '#ff7a1a']); }
-function touch(x, y, first) {
-  if (mode === 'gara' || mode === 'via') lane = clamp(Math.floor(x / vw * 3), 0, 2) - 1;
-  if (!first) return;
+// un tocco = una corsia sola, verso il dito; toccando la corsia dell'auto si resta lì
+function steer(x) { const d = x - px(LANES[lane + 1], CP), half = px(.32, CP) - px(0, CP); if (Math.abs(d) > half) lane = clamp(lane + Math.sign(d), -1, 1); }
+function touch(x, y) {
+  if (mode === 'gara' || mode === 'via') steer(x);
   if (mode === 'garage') { hop = 1; sfx.turbo(); }
   if (mode === 'pit' && mt > .6) { const q = pitPlace(); let b = -1, best = 1e9; TYRES.forEach((w, i) => { const d = Math.hypot(q.x + w[0] * q.k - x, q.y + w[1] * q.k - y); if (!wheels[i] && d < best) { best = d; b = i; } }); changeTyre(b); }
   if (mode === 'podio') { burst(x, y, 24, COLORS.map(c => c[1])); sfx.bolt(Math.random() * 5 | 0); hop = 1; }
@@ -399,10 +400,8 @@ function opts() {
 const garage = () => { bits = []; go('garage'); opts(); };
 $('go').onclick = start; $('next').onclick = () => { track = (track + 1) % TRACKS.length; start(); }; $('home2').onclick = garage;
 if (window.Shell) Shell.collega(d => { pilot = d.pilota; muted = d.muto; if (out) out.gain.value = muted ? 0 : .5; }); // nome e suoni li decide la barra del menu
-const at = e => [e.clientX * vw / W, e.clientY * vh / H]; let down = false;
-cv.addEventListener('pointerdown', e => { e.preventDefault(); down = true; if (document.activeElement) document.activeElement.blur(); wake(); touch(...at(e), true); });
-cv.addEventListener('pointermove', e => { if (down) touch(...at(e), false); });
-for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { down = false; });
+const at = e => [e.clientX * vw / W, e.clientY * vh / H];
+cv.addEventListener('pointerdown', e => { e.preventDefault(); if (document.activeElement) document.activeElement.blur(); wake(); touch(...at(e)); });
 addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('visibilitychange', () => { if (AC) document.hidden ? AC.suspend() : AC.resume(); });
 addEventListener('keydown', e => {

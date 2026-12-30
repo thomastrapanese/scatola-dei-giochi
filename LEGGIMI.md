@@ -23,7 +23,42 @@ Il collegamento è facoltativo. Con `<script src="../../shell/plugin.js"></scrip
 | `Shell.esci()` | torna al menu |
 | `Shell.schermoIntero()` | accende o spegne lo schermo intero |
 
-Per un gioco disegnato su canvas c'è anche `shell/base.js`: suoni, misure e festa finale già pronti. Lo usano `bruco-goloso`, `foca-boing`, `ruspina-missioni`, `pesce-gnam`, `coccode`, `trenino-frecce` e `aeroplanini`. In `shell/animali.js` ci sono i dodici animali già disegnati.
+Per un gioco disegnato su canvas c'è anche `shell/base.js`: suoni, misure e festa finale già pronti. Lo usano tutti i giochi tranne `brum-brum`, `gran-premio` e `memory-animali`. In `shell/animali.js` ci sono i dodici animali già disegnati, in `shell/banda.js` i personaggi (vedi sotto).
+
+## I personaggi: la Banda delle Ruote
+
+I giochi nuovi usano gli stessi dodici amici, definiti in `shell/banda.js`: nome, ruolo, numero, colore, macchinina, aereo, strumento, piatto, pizza, gelato, passioni, paure e motto. Per cambiare un personaggio si modifica solo quel file. Per vederli tutti apri `personaggi.html`.
+
+| Animale | Nome | Ruolo |
+|---|---|---|
+| `gatto` | Zenzero | pilota |
+| `elefante` | Tobia | costruttore |
+| `coniglio` | Lilla | aviatrice |
+| `panda` | Bambù | macchinista |
+| `rana` | Gina | meccanica |
+| `pinguino` | Fiocco | cuoco |
+| `foca` | Ondina | pompiera |
+| `cane` | Biscotto | esploratore |
+| `maiale` | Rosetta | contadina |
+| `leone` | Ruggero | cantante |
+| `pulcino` | Briciola | il più piccolo |
+
+C'è anche Borbotto, la nuvoletta dispettosa che alla fine sorride sempre. Mucca e volpe sono comparse.
+
+```html
+<script src="../../shell/animali.js"></script>
+<script src="../../shell/banda.js"></script>
+<script>
+const amico = BANDA.chi.gatto;                           // amico.nome, amico.pizza, amico.colore…
+elemento.innerHTML = BANDA.figura('gatto');              // disegno SVG nella pagina
+const foto = BANDA.foto(BANDA.aereo('gatto'), 400);      // immagine per un canvas
+if (foto.complete) c.drawImage(foto, x, y, 200, 200 * foto.height / foto.width);
+</script>
+```
+
+Se il gioco disegna da sé il corpo e gli serve solo la faccia, `BANDA.muso('gatto')` dà il contenuto di un SVG `0 0 100 100` già con l'accessorio (si usa al posto di `ANIMALI.gatto[1]`), e `BANDA.segno('gatto')` solo l'accessorio.
+
+Disegni pronti: `figura`, `testa`, `aereo`, `piatto`, `pizza`, `gelato`, `borbotto(felice)`. `strumento` disegna solo tamburo, pianoforte, piatti e maracas: gli altri sono in `orchestra-animali`. Le macchinine le disegna `brum-brum`.
 
 ## La barra in alto
 

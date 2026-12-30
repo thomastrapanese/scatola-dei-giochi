@@ -14,7 +14,7 @@
 const VELOCE = 165;   // velocità del bruco
 const FRUTTI = 12;    // frutti da mangiare per diventare farfalla
 
-const { tondo, ovale, forma, linea, nota } = Base, INK = '#22304a', caso = i => { const s = Math.sin(i * 127.1 + 9) * 43758.5; return s - Math.floor(s); };
+const { tondo, ovale, forma, linea, nota } = Base, INK = '#22304a', mosso = Base.calmo ? 0 : 1, caso = i => { const s = Math.sin(i * 127.1 + 9) * 43758.5; return s - Math.floor(s); };
 const FRUTTA = [
   ['#e8353f', c => { tondo(c, -8, 3, 19, '#e8353f'); tondo(c, 8, 3, 19, '#e8353f'); ovale(c, -13, -4, 5, 8, '#ffffff70', .5); linea(c, 'M0-13Q0-23 5-28', '#7a4a2c', 5); ovale(c, 13, -23, 10, 5, '#3f9e45', -.4); }],
   ['#ff9a2e', c => { tondo(c, 0, 0, 25, '#ff9a2e'); ovale(c, -9, -10, 6, 9, '#ffffff60', .6); ovale(c, 8, -25, 11, 5, '#3f9e45', -.4); }],
@@ -62,10 +62,10 @@ function testa(c, felice) {
   linea(c, 'M-8-24Q-14-44-24-48M8-24Q14-44 24-48', INK, 4); tondo(c, -25, -49, 6, '#ffd84d'); tondo(c, 25, -49, 6, '#ffd84d');
   tondo(c, 0, 0, 33, '#7ed356'); ovale(c, -11, -18, 12, 6, '#ffffff50', -.4); tondo(c, -21, 9, 6, '#ff8fa8'); tondo(c, 21, 9, 6, '#ff8fa8');
   const l = T % 3.3 < .12, dx = Math.cos(a) * 3, dy = Math.sin(a) * 3; for (const s of [-12, 12]) { tondo(c, s, -5, 10, '#fff'); if (l) { tondo(c, s, -5, 10, '#7ed356'); linea(c, `M${s - 7}-4h14`, INK, 3); } else { tondo(c, s + dx, -5 + dy, 5.5, INK); tondo(c, s + dx + 2, -7 + dy, 2, '#fff'); } }
-  if (felice) { ovale(c, 0, 15, 11, 8 + Math.sin(T * 14) * 2, '#7a1f3d'); ovale(c, 0, 19, 6, 3.5, '#ff7a94'); } else linea(c, 'M-9 12Q0 21 9 12', INK, 3.5);
+  if (felice) { ovale(c, 0, 15, 11, 8 + Math.sin(T * 14) * 2 * mosso, '#7a1f3d'); ovale(c, 0, 19, 6, 3.5, '#ff7a94'); } else linea(c, 'M-9 12Q0 21 9 12', INK, 3.5);
 }
 function farfalla(c, k) {
-  const b = Math.abs(Math.cos(T * 5)) * .55 + .45, q = i => scelti[i % Math.max(1, scelti.length)] || '#ff7a3d';
+  const b = Math.abs(Math.cos(T * 5 * mosso)) * .55 + .45, q = i => scelti[i % Math.max(1, scelti.length)] || '#ff7a3d';
   c.save(); c.scale(k, k);
   for (const s of [-1, 1]) { c.save(); c.scale(s * b, 1); ovale(c, 78, -42, 72, 54, q(0), -.45); ovale(c, 80, -44, 48, 34, q(1), -.45); tondo(c, 90, -50, 17, q(2)); tondo(c, 120, -76, 9, '#fff'); tondo(c, 48, -62, 8, '#fff'); ovale(c, 58, 44, 50, 40, q(3), .5); ovale(c, 60, 46, 31, 24, q(4), .5); tondo(c, 64, 50, 11, '#fff'); c.restore(); }
   [60, 42, 24, 6].forEach((v, i) => tondo(c, 0, v, 14 + (3 - i) * -1 + i * 2, i % 2 ? '#a5de6a' : '#6cc04a')); c.translate(0, -28); testa(c, true); c.restore();
@@ -73,7 +73,7 @@ function farfalla(c, k) {
 function disegna(c) {
   const P = PRATI[prato], w = Base.w, h = Base.h; c.fillStyle = P[0]; c.fillRect(0, 0, w, h); c.fillStyle = P[1]; for (let i = 0; i * 90 < w + 90; i++) for (let j = 0; j * 90 < h + 90; j++) if ((i + j) % 2) c.fillRect(i * 90, j * 90, 90, 90);
   for (let i = 0; i < 26; i++) { const u = caso(i) * w, v = Base.alto + caso(i + 40) * (h - Base.alto); if (i % 3) linea(c, `M${u - 7} ${v - 10}Q${u - 3} ${v - 4} ${u} ${v}M${u + 7} ${v - 12}Q${u + 3} ${v - 5} ${u} ${v}`, '#00000022', 4); else { for (let k = 0; k < 5; k++) tondo(c, u + Math.cos(k * 1.257) * 8, v + Math.sin(k * 1.257) * 8, 6, P[2]); tondo(c, u, v, 5, P[3]); } }
-  for (const f of frutti) { const k = Math.min(1, (T - f.n) * 4) * (1.25 + Math.sin(T * 4 + f.x) * .06); ovale(c, f.x, f.y + 34, 26, 7, '#00000025'); c.save(); c.translate(f.x, f.y); c.scale(k, k); FRUTTA[f.k][1](c); c.restore(); }
+  for (const f of frutti) { const k = Math.min(1, (T - f.n) * 4) * (1.25 + Math.sin(T * 4 + f.x) * .06 * mosso); ovale(c, f.x, f.y + 34, 26, 7, '#00000025'); c.save(); c.translate(f.x, f.y); c.scale(k, k); FRUTTA[f.k][1](c); c.restore(); }
   const cx = w / 2, cy = Base.alto + (h - Base.alto) * .5;
   if (modo === 'gioca' || (modo === 'bozzolo' && mt < .9)) {
     const s = modo === 'gioca' ? 1 : 1 - mt / .9, pos = i => { const [u, v] = lungo(i * PASSO); return s === 1 ? [u, v] : [cx + (u - cx) * s, cy + (v - cy) * s]; };

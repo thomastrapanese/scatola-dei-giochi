@@ -10,6 +10,7 @@
 <script src="../../shell/plugin.js"></script>
 <script src="../../shell/base.js"></script>
 <script src="../../shell/animali.js"></script>
+<script src="../../shell/banda.js"></script>
 <script>
 /* Gli animali si nascondono: spunta un orecchio o una coda, si tocca il nascondiglio e... Bu! */
 
@@ -35,7 +36,7 @@ const CORPO = { gatto: ['#f59a3c', '#fff1de'], cane: ['#c98b55', '#fff1de'], con
 const VERSO = { gatto: [[620, .3, 420]], cane: [[300, .1, 180], [300, .12, 170]], coniglio: [[880, .07], [990, .07]], maiale: [[190, .12, 260], [190, .14, 270]], rana: [[150, .1, 230], [150, .14, 240]], leone: [[170, .5, 85]], elefante: [[330, .45, 640]], panda: [[392, .12], [330, .16]], pulcino: [[1250, .07, 1500], [1250, .07, 1500], [1250, .07, 1500]], mucca: [[210, .6, 140]], pinguino: [[440, .1, 520], [440, .1, 520]], volpe: [[700, .16, 980]] };
 const verso = (n, v = .14) => VERSO[n].forEach(([f, d, a], i) => nota(f, d, i * .16, /leone|elefante|rana/.test(n) ? 'sawtooth' : 'triangle', /leone|elefante|rana/.test(n) ? v * .5 : v, a || 0));
 const fruscio = () => { for (let i = 0; i < 5; i++) nota(1700 + Math.random() * 1800, .04, i * .05, 'triangle', .035); };
-const pronte = Promise.all(NOMI.map(n => new Promise(ok => { const m = new Image(); m.onload = () => { const o = document.createElement('canvas'); o.width = o.height = 200; const c = o.getContext('2d'); c.drawImage(m, 0, 0, 200, 200); c.globalCompositeOperation = 'source-in'; c.fillStyle = '#4b4378'; c.fillRect(0, 0, 200, 200); OMBRA[n] = o; ok(); }; m.onerror = ok; m.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 100 100">${ANIMALI[n][1]}</svg>`); FOTO[n] = m; })));
+const pronte = Promise.all(NOMI.map(n => new Promise(ok => { const m = new Image(); m.onload = () => { const o = document.createElement('canvas'); o.width = o.height = 200; const c = o.getContext('2d'); c.drawImage(m, 0, 0, 200, 200); c.globalCompositeOperation = 'source-in'; c.fillStyle = '#4b4378'; c.fillRect(0, 0, 200, 200); OMBRA[n] = o; ok(); }; m.onerror = ok; m.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 100 100">${BANDA.muso(n)}</svg>`); FOTO[n] = m; })));
 function testa(c, n, x, y, s, a = 0) { c.save(); c.translate(x, y); c.rotate(a); c.drawImage(FOTO[n], -s / 2, -s / 2, s, s); c.restore(); }
 const CODE = { // parte da 0,0 e va verso destra
   gatto(c) { linea(c, 'M-30 0Q20 6 34-16T58-52', '#f59a3c', 17); linea(c, 'M22 1l8 7M37-22l12 5', '#d97720', 6); },

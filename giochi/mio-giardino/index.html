@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Il Mio Giardino</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&display=swap">
+</head>
+<body>
+<script src="../../shell/plugin.js"></script>
+<script src="../../shell/base.js"></script>
+<script>
+/* ===== Cose facili da cambiare ===== */
+const PER_FESTA = 5;          // raccolti per ogni festa
+const SECONDI_ACQUA = 1.2;    // quanto bisogna innaffiare
+const SECONDI_SOLE = 1.8;     // quanto sole serve
+const NUVOLA_TORNA = 6;       // dopo quanti secondi la nuvola ricopre il sole
+const ORE_A_STADIO = 3;       // a gioco chiuso le piante crescono di uno stadio ogni 3 ore...
+const STADI_PER_VISITA = 2;   // ...ma al massimo di due per volta, così resta qualcosa da fare
+const AIUTO = 5;              // secondi senza tocchi prima della manina
+const BUCHE = 6;
+const SEMI = ['girasole', 'carota', 'tulipano', 'fragola', 'rosa', 'zucca', 'pomodoro', 'melo'];
+const MATURA = 4;             // 0 seme, 1 germoglio, 2 piantina, 3 boccioli, 4 matura
+const SERVE = ['acqua', 'sole', 'acqua', 'sole']; // cosa serve per passare allo stadio dopo
+
+/* ===== Stato e memoria ===== */
+const KEY = 'miogiardino-1', { nota, tondo, ovale, forma, linea, calmo } = Base;
+const caso = (a, b) => a + Math.random() * (b - a), stringi = (v, a, b) => Math.max(a, Math.min(b, v)), scegli = a => a[Math.random() * a.length | 0];
+let T = 0, fermo = 0, scelto = -1, festa = 0, primo = true, col = 3, rig = 2, cw = 1, ch = 1, scala = 1, suolo = 130, vassoio = 490;
+let buche = Array(BUCHE).fill(null), raccolti = 0;
+function carica() {
+  let d = null; try { d = JSON.parse(localStorage.getItem(KEY)); } catch (e) { }
+  if (!d || typeof d !== 'object') return;
+  const n = Number(d.raccolti); raccolti = Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  if (Array.isArray(d.buche)) buche = buche.map((_, i) => {
+    const b = d.buche[i]; if (!b || !SEMI.includes(b.p)) return null;
+    const s = Number.isFinite(b.s) ? stringi(Math.floor(b.s), 0, MATURA) : 0;
+    return pianta(b.p, s, Number.isFinite(b.t) ? b.t : Date.now());
+  });
+}
+function salva() { try { localStorage.setItem(KEY, JSON.stringify({ raccolti, buche: buche.map(b => b && { p: b.p, s: b.s, t: b.t }) })); } catch (e) { } }
+const pianta = (p, s = 0, t = Date.now()) => ({ p, s, t, q: 0, pop: 1, scuoti: 0, attesa: 0, dopo: 0 });
+// Quello che è cresciuto mentre il gioco era chiuso. Niente appassisce mai; se l'orologio è tornato indietro si riparte da adesso.
+function mentreEriVia() {
+  const ora = Date.now(); let k = 0;
+  for (const b of buche) if (b) {
+    if (b.t > ora) b.t = ora;
+    const n = Math.min(STADI_PER_VISITA, MATURA - b.s, Math.floor((ora - b.t) / (ORE_A_STADIO * 3600e3)));
+    if (n > 0) { b.dopo = n; b.attesa = .8 + k++ * .45; b.t = ora; }
+  }
+}
+
+/* ===== Misure ===== */
+const posto = i => { const c = i % col, r = i / col | 0; return { x: (c + .5) * cw + (rig > 1 ? (r % 2 ? .1 : -.1) * cw * (col > 2 ? 1 : .3) : 0), y: suolo + (r + 1) * ch - 26 * scala }; };
+let semi = [], cesto = { x: 70, y: 540, r: 1 }, casa = { x: 0, y: 0 }, sole = { x: 0, y: 0, r: 42 };
+const nuvola = { x: 0, vai: null, fuori: 0, presa: false }, ann = { x: 0, y: 0, giu: 0, presa: false, auto: -1, versa: 0 };
+let luce = 0;
+function misura() {
+  const { w, h } = Base, alto = h > w, riga2 = w < 760;
+  const hv = riga2 ? 196 : 112; vassoio = h - hv; suolo = alto ? 190 : 122;
+  col = alto ? 2 : w / h > 2 ? 6 : 3; rig = BUCHE / col; cw = w / col; ch = (vassoio - suolo - 6) / rig; scala = Math.min(cw / 190, ch / 192, 1.45);
+  const lato = riga2 ? 108 : Math.min(170, w * .15), n = riga2 ? 4 : 8, passo = Math.min(112, (w - lato * 2) / n), x0 = w / 2 - passo * (n - 1) / 2;
+  semi = SEMI.map((p, i) => ({ p, x: x0 + (i % n) * passo, y: vassoio + (riga2 ? 52 + (i / n | 0) * 92 : 57), l: Math.min(passo - 8, 92) }));
+  cesto = { x: lato / 2 + 4, y: h - (riga2 ? 74 : 40) }; casa = { x: w - lato / 2 - 2, y: h - (riga2 ? 90 : 52) };
+  sole = { x: w * (alto ? .56 : .7), y: alto ? 88 : 62, r: alto ? 50 : 42 };
+  nuvola.x = sole.x + (coperto() ? 0 : Math.sign(nuvola.x - sole.x) * 190); nuvola.vai = null;
+  if (!ann.presa) { ann.x = casa.x; ann.y = casa.y; }
+}
+const LARGA = 105, coperto = () => !nuvola.x || Math.abs(nuvola.x - sole.x) < LARGA;
+const ALTEZZA = [26, 58, 92, 140, 172];
+
+/* ===== Pezzi di pianta ===== */
+const V = '#4caf50', VS = '#2f8a3c', VC = '#c6ea52';
+function foglia(g, x, y, l, a, f = V) { g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = f; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(l * .45, -l * .42, l, 0); g.quadraticCurveTo(l * .45, l * .42, 0, 0); g.fill(); g.strokeStyle = '#0002'; g.lineWidth = 2; g.beginPath(); g.moveTo(l * .1, 0); g.lineTo(l * .75, 0); g.stroke(); g.restore(); }
+const messo = (g, x, y, s, a, f) => { g.save(); g.translate(x, y); g.rotate(a); g.scale(s, s); f(g); g.restore(); };
+function visino(g, y = 0, d = 8, k = 1) { tondo(g, -d, y, 2.6 * k, '#3a2418'); tondo(g, d, y, 2.6 * k, '#3a2418'); g.strokeStyle = '#3a2418'; g.lineWidth = 2.2 * k; g.lineCap = 'round'; g.beginPath(); g.arc(0, y + 2 * k, 5 * k, .3, 2.84); g.stroke(); tondo(g, -d - 5 * k, y + 5 * k, 2.8 * k, '#ff6b6b66'); tondo(g, d + 5 * k, y + 5 * k, 2.8 * k, '#ff6b6b66'); }
+const FRUTTO = { // disegnati attorno a 0,0, raggio circa 26
+  girasole(g) { for (const [n, l, f] of [[12, 27, '#f5a300'], [12, 25, '#ffcf33']]) for (let i = 0; i < n; i++) { g.save(); g.rotate((i + (f === '#ffcf33' ? .5 : 0)) * Math.PI * 2 / n); ovale(g, l * .66, 0, l * .4, 6.5, f); g.restore(); } tondo(g, 0, 0, 14.5, '#8a5a2b'); tondo(g, 0, 0, 12, '#a87038'); visino(g, -2, 5, .8); },
+  tulipano(g, f = '#f0527a') { forma(g, 'M-19-16Q-10-12-9-4Q-5-20 0-25Q5-20 9-4Q10-12 19-16Q26 22 0 23Q-26 22-19-16Z', f); forma(g, 'M-9-6Q-6-20 0-25Q6-20 9-6Q10 14 0 23Q-10 14-9-6Z', '#ffffff3a'); },
+  rosa(g, f = '#e0315a') { for (let i = 0; i < 6; i++) { const a = i * 1.047; tondo(g, Math.cos(a) * 12, Math.sin(a) * 12, 13, f); } tondo(g, 0, 0, 16, '#f2557c'); linea(g, 'M-10 2A10 10 0 0 1 9-4M9 0A9 9 0 0 1-6 7M-4 1A4.5 4.5 0 1 1 4 2', '#b01f45', 3); },
+  carota(g) { for (const a of [-2.1, -1.57, -1.04]) foglia(g, 0, -13, 20, a, V); forma(g, 'M-13-13Q0-20 13-13Q15 6 0 29Q-15 6-13-13Z', '#ff8a2b'); linea(g, 'M-11-5h6M10 4h-6M-6 13h5', '#d9661280', 2.4); visino(g, -3, 5, .75); },
+  fragola(g) { forma(g, 'M-20-9Q-20-19 0-17Q20-19 20-9Q18 14 0 25Q-18 14-20-9Z', '#e8323f'); for (const [x, y] of [[-11, -5], [0, -8], [11, -5], [-7, 5], [7, 5], [0, 14]]) ovale(g, x, y, 1.7, 2.7, '#ffe08a'); for (const a of [-2.9, -2.2, -.95, -.25]) foglia(g, 0, -17, 15, a, V); linea(g, 'M0-17v-7', VS, 3.5); },
+  zucca(g) { linea(g, 'M0-16Q1-24 7-25', VS, 6); for (const [x, a] of [[-15, 12], [15, 12], [-8, 12], [8, 12]]) ovale(g, x, 2, a, 18, x * x > 100 ? '#ea7a17' : '#f58a22'); ovale(g, 0, 2, 9, 19, '#ff9d3a'); visino(g, 0, 8); },
+  pomodoro(g) { ovale(g, 0, 3, 23, 20, '#e8392e'); ovale(g, -9, -5, 6, 4, '#ffffff66', -.5); for (let i = 0; i < 5; i++) foglia(g, 0, -14, 14, .2 + i * -.88, VS); visino(g, 4, 7, .9); },
+  melo(g) { linea(g, 'M0-14Q0-22 4-26', '#7a4a24', 4); foglia(g, 2, -20, 17, -.35, V); forma(g, 'M0-14Q-10-21-19-12Q-27 2-14 20Q-7 26 0 21Q7 26 14 20Q27 2 19-12Q10-21 0-14Z', '#e23b3b'); ovale(g, -11, -4, 4, 7, '#ffffff66', .4); visino(g, 3, 6, .9); },
+};
+const fr = (g, p, x, y, s, a = 0, f) => messo(g, x, y, s, a, k => FRUTTO[p](k, f));
+const fiorellino = (g, x, y, f, r = 7) => { for (let i = 0; i < 5; i++) { const a = i * 1.257 - 1.57; tondo(g, x + Math.cos(a) * r, y + Math.sin(a) * r, r * .72, f); } tondo(g, x, y, r * .6, '#ffc629'); };
+const boccio = (g, x, y, f, r = 13) => { ovale(g, x, y - r * .7, r * .62, r, f); forma(g, `M${x - r * .8} ${y - r * .8}Q${x - r} ${y + r * .7} ${x} ${y + r * .7}Q${x + r} ${y + r * .7} ${x + r * .8} ${y - r * .8}L${x + r * .3} ${y - r * .2}L${x} ${y - r}L${x - r * .3} ${y - r * .2}Z`, VS); };
+
+/* ===== Le piante, uno stadio alla volta (base a 0,0, crescono verso l'alto) ===== */
+const PIANTA = {
+  girasole(g, s) {
+    if (s === 1) { linea(g, 'M0 0V-22', V, 6); foglia(g, 0, -20, 24, -.5, VC); foglia(g, 0, -20, 24, -2.64, VC); return; }
+    const H = [0, 0, 72, 112, 126][s]; linea(g, `M0 0V-${H}`, V, 8); foglia(g, 0, -26, 40, -.45); foglia(g, 0, -40, 40, -2.7);
+    if (s === 2) { foglia(g, 0, -70, 25, -1.1, VC); foglia(g, 0, -70, 25, -2.05, VC); return; }
+    foglia(g, 0, -68, 34, -.5); if (s === 3) boccio(g, 0, -118, '#ffcf33', 21); else fr(g, 'girasole', 0, -132, 1.6);
+  },
+  tulipano(g, s) {
+    const L = [0, 28, 62, 70, 74][s]; for (const [x, a] of [[-5, -2], [5, -1.15], [0, -1.62]]) if (s > 1 || x) foglia(g, x, 0, L, a, x ? V : VC);
+    if (s < 3) return; linea(g, 'M0 0V-96', VS, 7); if (s === 3) { boccio(g, 0, -106, '#f0527a', 17); return; }
+    linea(g, 'M0 0Q-34-30-40-66M0 0Q34-30 40-58', VS, 6); foglia(g, -8, 0, 60, -2.1); foglia(g, 8, 0, 60, -1.05);
+    fr(g, 'tulipano', -42, -84, .95, -.16, '#ffc22e'); fr(g, 'tulipano', 42, -76, .95, .16, '#a35be0'); fr(g, 'tulipano', 0, -122, 1.25);
+  },
+  rosa(g, s) {
+    if (s === 1) { linea(g, 'M0 0V-20', '#7b8f3a', 6); foglia(g, 0, -18, 21, -.7, '#b5563f'); foglia(g, 0, -18, 21, -2.44, '#b5563f'); return; }
+    linea(g, s === 2 ? 'M0 0V-62M0-20L-20-42M0-26L20-48' : 'M0 0V-104M0-22Q-34-40-38-70M0-28Q34-44 38-66', VS, 7);
+    for (const [x, y, a] of s === 2 ? [[-20, -42, -2.2], [20, -48, -.9], [0, -60, -1.57], [0, -30, -2.9], [0, -36, -.25]] : [[-18, -36, 3], [-34, -52, -2.8], [20, -40, .1], [34, -54, -.3], [0, -62, -2.6], [0, -72, -.5], [0, -14, -.3], [0, -14, -2.85]]) foglia(g, x, y, 25, a, VS);
+    if (s === 3) { boccio(g, 0, -110, '#e0315a', 17); boccio(g, -39, -76, '#e0315a', 13); boccio(g, 39, -72, '#e0315a', 13); }
+    if (s === 4) { fr(g, 'rosa', -40, -78, .95, 0, '#e0315a'); fr(g, 'rosa', 40, -74, .95, 1); fr(g, 'rosa', 0, -122, 1.25, .5); }
+  },
+  carota(g, s) {
+    const L = [0, 26, 52, 74, 78][s], y = s === 4 ? -56 : s === 3 ? -10 : 0;
+    if (s === 4) messo(g, 0, -28, 1.9, 0, k => { forma(k, 'M-13-13Q0-20 13-13Q14 2 9 15H-9Q-14 2-13-13Z', '#ff8a2b'); linea(k, 'M-11 4h5M11 9h-5', '#d9661280', 2.2); visino(k, -4, 5, .75); });
+    if (s === 3) ovale(g, 0, -4, 20, 12, '#ff8a2b');
+    for (const a of s === 1 ? [-1.9, -1.24] : [-2.45, -2, -1.57, -1.14, -.7]) { const X = Math.cos(a) * L, Y = y + Math.sin(a) * L; linea(g, `M0 ${y}L${X} ${Y}`, VS, 4.5); for (let k = s === 1 ? .7 : .4; k <= 1.01; k += .2) for (const v of [-1, 1]) foglia(g, X * k, y + (Y - y) * k, L * .21, a + v * .8, s % 2 ? VC : V); }
+  },
+  fragola(g, s) {
+    if (s === 1) { linea(g, 'M0 0V-14', V, 5); for (const a of [-2.7, -1.57, -.44]) foglia(g, 0, -13, 20, a, VC); return; }
+    const k = [0, 0, .7, 1, 1.1][s]; for (const [x, y] of [[-46, -30], [46, -30], [-24, -58], [24, -58], [0, -36]]) { linea(g, `M0 0Q${x * k * .4} ${y * k} ${x * k} ${y * k}`, VS, 4); for (const a of [-2.8, -1.57, -.34]) foglia(g, x * k, y * k, 27 * k, a, x ? V : VC); }
+    if (s === 3) for (const [x, y] of [[-34, -20], [30, -26], [0, -58], [-4, -16]]) fiorellino(g, x, y, '#fff', 8);
+    if (s === 4) for (const [x, y, z] of [[-46, -14, 1], [46, -14, 1], [0, -24, 1.25], [-24, -56, .85], [26, -56, .85]]) fr(g, 'fragola', x, y, z);
+  },
+  zucca(g, s) {
+    if (s === 1) { linea(g, 'M0 0V-14', V, 7); ovale(g, -14, -20, 15, 9, VC, .3); ovale(g, 14, -20, 15, 9, VC, -.3); return; }
+    const k = s === 2 ? .72 : 1; linea(g, `M${-66 * k}-6Q${-30 * k}-34 0-8Q${34 * k}-36 ${66 * k}-8q12 0 8-12`, VS, 6);
+    for (const [x, y, r] of [[-56, -26, 21], [52, -30, 21], [-22, -46, 23], [22, -44, 20]]) { ovale(g, x * k, y * k, r * k * 1.15, r * k, V); tondo(g, x * k - 5, y * k - 5, r * k * .45, VC); }
+    if (s === 3) { fiorellino(g, -34, -52, '#ffb01f', 12); fr(g, 'zucca', 20, -20, .1); ovale(g, 18, -17, 22, 17, '#8fbf3f'); linea(g, 'M18-32v-8M10-30Q4-17 10-4M26-30Q32-17 26-4', '#5f8f2a', 3.5); }
+    if (s === 4) fr(g, 'zucca', 0, -44, 2.25);
+  },
+  pomodoro(g, s) {
+    if (s === 1) { linea(g, 'M0 0V-24', V, 5); foglia(g, 0, -22, 20, -.3, V); foglia(g, 0, -22, 20, -2.84, V); foglia(g, 0, -24, 14, -1.57, VC); return; }
+    const H = [0, 0, 74, 122, 136][s]; linea(g, `M9 0V-${H + 12}`, '#c49a5c', 6); linea(g, `M0 0Q-8-${H / 3} 2-${H / 2}T2-${H}`, V, 7);
+    for (let y = 18, i = 0; y < H; y += 21, i++) { foglia(g, 0, -y, 40, -.25); foglia(g, 0, -y - 8, 40, -2.9, i % 2 ? V : VS); } foglia(g, 2, -H, 24, -1.9, VC);
+    if (s === 3) { fiorellino(g, -24, -92, '#ffe04a', 7); fiorellino(g, 26, -108, '#ffe04a', 7); for (const [x, y] of [[-28, -42], [26, -58], [-6, -70]]) tondo(g, x, y, 12, '#a5d14f'); }
+    if (s === 4) for (const [x, y, z] of [[-32, -34, .95], [32, -48, .95], [-26, -86, .9], [28, -102, .85], [0, -64, 1.05]]) fr(g, 'pomodoro', x, y, z);
+  },
+  melo(g, s) {
+    if (s === 1) { linea(g, 'M0 0V-24', '#8a5a2b', 5); foglia(g, 0, -24, 20, -.9, VC); foglia(g, 0, -20, 20, -2.4, VC); return; }
+    const H = [0, 0, 46, 62, 66][s], r = [0, 0, 22, 38, 44][s]; forma(g, `M${-r * .3} 0L${-r * .17}-${H}H${r * .17}L${r * .3} 0Z`, '#8a5a2b');
+    for (const [x, y, k] of [[-.9, 0, .85], [.9, 0, .85], [-.45, -.75, .9], [.5, -.75, .9], [0, -.1, 1]]) tondo(g, x * r, -H - r * .5 + y * r, r * k, s === 2 ? VC : x > 0 ? '#3f9f45' : V);
+    if (s === 3) for (const [x, y] of [[-38, -72], [-14, -104], [18, -84], [42, -74], [26, -116], [-30, -114], [0, -64]]) fiorellino(g, x, y, '#ffc4dc', 7);
+    if (s === 4) for (const [x, y] of [[-46, -76], [-20, -112], [24, -118], [48, -82], [2, -78]]) fr(g, 'melo', x, y, .78);
+  },
+};
+
+/* ===== Particelle e cose che volano ===== */
+let gocce = [], voli = [], nelCesto = [];
+function stelline(x, y, n = 9, f = ['#fff', '#ffe04a', '#c9f27a']) { if (calmo) n = 3; for (let i = 0; i < n; i++) gocce.push({ x, y, vx: caso(-150, 150), vy: caso(-230, -40), v: caso(.5, .9), g: 260, r: caso(4, 8), f: scegli(f), stella: 1 }); }
+function stella(g, x, y, r, f) { g.fillStyle = f; g.beginPath(); for (let i = 0; i < 10; i++) { const a = i * .628 - 1.57, q = i % 2 ? r * .45 : r; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.fill(); }
+
+/* ===== Azioni ===== */
+const serve = b => b && b.s < MATURA && !b.dopo ? SERVE[b.s] : '';
+function cresci(i) {
+  const b = buche[i], p = posto(i); b.s++; b.q = 0; b.pop = 0; b.t = Date.now(); stelline(p.x, p.y - ALTEZZA[b.s] * scala * .6, b.s === MATURA ? 16 : 8);
+  [0, 4, 7, 12].slice(0, b.s === MATURA ? 4 : 2).forEach((n, k) => nota(330 * 2 ** ((n + b.s * 2) / 12), .22, k * .09)); salva();
+}
+function semina(i, k) { buche[i] = pianta(SEMI[k]); buche[i].pop = 0; scelto = -1; const p = posto(i); stelline(p.x, p.y - 10, 7, ['#8a5a34', '#a87245', '#ffe04a']); nota(300, .12, 0, 'sine', .2, 180); nota(520, .14, .13); salva(); }
+function raccogli(i) {
+  const b = buche[i], p = posto(i), n = b.p === 'carota' || b.p === 'zucca' || b.p === 'girasole' ? 1 : 3; buche[i] = null;
+  for (let k = 0; k < n; k++) voli.push({ p: b.p, x0: p.x + (k - (n - 1) / 2) * 44 * scala, y0: p.y - (b.p === 'zucca' || b.p === 'carota' ? 40 : 100) * scala, t: -k * .12, ultimo: k === n - 1, g: caso(-3, 3) });
+  stelline(p.x, p.y - 60 * scala, 10); nota(440, .1, 0, 'sine', .2, 880); nota(880, .16, .1); raccolti++; salva();
+}
+function arrivato(v) {
+  nelCesto.push({ p: v.p, a: caso(-.4, .4) }); if (nelCesto.length > 9) nelCesto.shift(); cesto.salto = 1; nota(587, .12, 0, 'triangle', .13);
+  if (!v.ultimo) return; const n = raccolti % PER_FESTA; Base.passi(n || PER_FESTA, PER_FESTA); if (!n) fai_festa();
+}
+// Una festa piccola, che non ferma il giardino: scritta, coriandoli, tutti saltellano e arriva un regalo da mettere sul prato
+function fai_festa() { festa = 4; Base.coriandoli(); Base.fanfara(); for (const v of ['coniglio', 'farfalla']) if (!visite.some(x => x.tipo === v)) arriva(v); setTimeout(() => { nelCesto = []; if (raccolti % PER_FESTA === 0) Base.passi(0, PER_FESTA); }, 3600); }
+const doni = () => Math.min(DONI.length, raccolti / PER_FESTA | 0);
+function via() { nuvola.vai = sole.x + (nuvola.x < sole.x ? -1 : 1) * 190; nota(500, .3, 0, 'sine', .1, 900); }
+function tocca_buca(i) {
+  const b = buche[i];
+  if (!b) { if (scelto >= 0) semina(i, scelto); else { semi.forEach((s, k) => s.salto = 1 + k * .12); nota(260, .12, 0, 'sine'); nota(330, .12, .1, 'sine'); } return; }
+  b.scuoti = 1; if (b.s === MATURA) return raccogli(i);
+  if (serve(b) === 'acqua') { if (ann.auto < 0 && !ann.presa) ann.auto = i; nota(420, .1, 0, 'sine'); } else if (serve(b) === 'sole') { nuvola.scuoti = 1; nota(620, .15, 0, 'sine'); }
+}
+const buca_a = (x, y) => { let m = -1, d = 1e9; for (let i = 0; i < BUCHE; i++) { const p = posto(i), dx = Math.abs(x - p.x), dy = y - p.y; if (dx < cw * .55 && dy < 50 && dy > -ch * .95 && dx + Math.abs(dy) * .3 < d) { d = dx + Math.abs(dy) * .3; m = i; } } return m; };
+
+/* ===== Visite ===== */
+let visite = [], prossima = 5, giro = 0;
+const VISITE = ['farfalla', 'coniglio', 'ape', 'lumaca'];
+function arriva(tipo) {
+  const piene = buche.map((b, i) => b && b.s ? i : -1).filter(i => i >= 0), i = piene.length ? scegli(piene) : Math.random() * BUCHE | 0, p = posto(i), da = Math.random() < .5 ? -1 : 1, W = Base.w;
+  const vola = tipo === 'farfalla' || tipo === 'ape', h = buche[i] ? ALTEZZA[buche[i].s] * scala : 40;
+  const v = { tipo, da, i, t: 0, x: da < 0 ? -60 : W + 60, y: vola ? p.y - 150 : p.y + 12, mx: vola ? p.x + 18 : p.x + da * 66 * scala, my: vola ? Math.max(Base.alto + 40, p.y - h - 6) : p.y + 12, fase: 'va', gira: 0, f: scegli(['#ff7eb6', '#7aa8ff', '#ffa53d', '#b57bf0']) };
+  if (tipo === 'lumaca') { v.x = da < 0 ? -40 : W + 40; v.mx = da < 0 ? W * .4 : W * .6; v.y = v.my = vassoio - 12; }
+  if (calmo) { v.x = v.mx; v.y = v.my; v.fase = 'qui'; } visite.push(v);
+}
+function tocca_visita(v) {
+  v.gira = 1; stelline(v.x, v.y - 24, 6, ['#fff', '#ffb3d1', '#ffe04a']);
+  if (v.tipo === 'farfalla') { v.f = scegli(['#ff7eb6', '#7aa8ff', '#ffa53d', '#b57bf0', '#58c98b'].filter(f => f !== v.f)); [880, 1047, 1319].forEach((f, k) => nota(f, .14, k * .07, 'sine', .12)); }
+  if (v.tipo === 'ape') { nota(230, .4, 0, 'sawtooth', .05, 330); nota(330, .3, .35, 'sawtooth', .05, 220); }
+  if (v.tipo === 'coniglio') { nota(700, .1, 0, 'sine', .15, 1100); nota(800, .12, .16, 'sine', .15, 1300); }
+  if (v.tipo === 'lumaca') { nota(500, .3, 0, 'sine', .14, 220); v.dentro = 2.2; }
+}
+function passo_visite(dt) {
+  prossima -= dt; if (prossima < 0 && visite.length < 2) { arriva(VISITE[giro++ % 4]); prossima = caso(5, 9); }
+  for (const v of visite) {
+    v.t += dt; v.gira = Math.max(0, v.gira - dt * 1.3); v.dentro = Math.max(0, (v.dentro || 0) - dt); const vel = { farfalla: 120, ape: 170, coniglio: 130, lumaca: 24 }[v.tipo];
+    if (v.fase === 'qui') { if ((v.resta = (v.resta ?? 6) - dt) < 0) { v.fase = 'esce'; if (calmo) v.finita = 1; v.mx = v.da < 0 ? Base.w + 90 : -90; if (v.tipo === 'farfalla' || v.tipo === 'ape') v.my = Math.max(60, v.y - 120); } continue; }
+    if (v.dentro || (v.tipo === 'coniglio' && v.gira)) continue;
+    const dx = v.mx - v.x, dy = v.my - v.y, d = Math.hypot(dx, dy); if (d < 5) { if (v.fase === 'va') { v.fase = 'qui'; if (v.tipo === 'coniglio') { const b = buche[v.i]; if (b) b.scuoti = .6; } } else v.finita = 1; continue; }
+    v.x += dx / d * Math.min(d, vel * dt); v.y += dy / d * Math.min(d, vel * dt); v.verso = Math.sign(dx) || 1;
+  }
+  visite = visite.filter(v => !v.finita);
+}
+const ondeggia = v => calmo || v.fase === 'qui' && v.tipo === 'farfalla' ? 0 : Math.sin(v.t * 4) * (v.tipo === 'ape' ? 9 : 16);
+function disegna_visita(g, v) {
+  const vola = v.tipo === 'farfalla' || v.tipo === 'ape', giro = calmo ? 0 : v.gira, salta = v.tipo === 'coniglio' ? (v.fase !== 'qui' ? Math.abs(Math.sin(v.t * 7)) * 22 : 0) + Math.sin(giro * Math.PI) * 55 : 0;
+  g.save(); g.translate(v.x, v.y - salta + (vola ? ondeggia(v) : 0) - (vola ? Math.sin(giro * Math.PI) * 40 : 0) - (festa && !calmo && !vola ? Math.abs(Math.sin(T * 8)) * 14 : 0));
+  const vs = v.fase === 'qui' ? -v.da : v.verso || -v.da; if (vola && giro) g.rotate(giro * 6.283);
+  if (v.tipo === 'farfalla') {
+    const a = calmo ? .9 : .35 + .65 * Math.abs(Math.sin(v.t * (v.fase === 'qui' ? 3 : 10))); g.save(); g.scale(a, 1); for (const s of [-1, 1]) { ovale(g, s * 19, -10, 18, 15, v.f, s * -.5); ovale(g, s * 15, 11, 13, 11, v.f, s * .5); tondo(g, s * 20, -11, 6, '#fff9'); tondo(g, s * 15, 11, 4, '#fff9'); } g.restore();
+    linea(g, 'M-2-16Q-6-27-11-28M2-16Q6-27 11-28', '#4a2f55', 2.5); ovale(g, 0, 0, 4.5, 19, '#4a2f55'); tondo(g, 0, -16, 7, '#4a2f55');
+  } else if (v.tipo === 'ape') {
+    g.scale(vs, 1); const a = calmo ? 0 : Math.sin(v.t * 60) * .25; ovale(g, -4, -19, 9, 15, '#dff3ffdd', -.35 + a); ovale(g, 7, -19, 8, 13, '#eef9ffdd', .3 - a); ovale(g, 0, 0, 22, 16, '#ffcb2e'); g.save(); g.beginPath(); g.ellipse(0, 0, 22, 16, 0, 0, 7); g.clip(); g.fillStyle = '#3a2a20'; g.fillRect(-13, -20, 7, 40); g.fillRect(-1, -20, 7, 40); g.restore(); tondo(g, 14, -3, 2.8, '#3a2a20'); linea(g, 'M12 4q4 3 7-1M14-13q2-9 8-10', '#3a2a20', 2.3);
+  } else if (v.tipo === 'coniglio') {
+    g.scale(vs, 1); const an = v.fase === 'qui' && !calmo ? Math.sin(v.t * 9) * 2 : 0; ovale(g, 0, 4, 38, 7, '#0002'); tondo(g, -31, -20, 10, '#fff'); ovale(g, -6, -22, 28, 22, '#c9a27e'); ovale(g, -14, -2, 17, 7, '#b98e68'); ovale(g, 13, -2, 10, 6, '#b98e68');
+    for (const [x, r] of [[14, -.25], [23, .12]]) { ovale(g, x, -68 + an * .5, 7.5, 22, '#c9a27e', r + (giro ? Math.sin(giro * 12) * .3 : 0)); ovale(g, x, -66 + an * .5, 3.6, 15, '#ffb9c6', r); } tondo(g, 20, -40 + an, 19, '#d3ae8b'); tondo(g, 26, -44 + an, 3.4, '#33231a'); tondo(g, 27, -45 + an, 1.1, '#fff'); ovale(g, 38, -38 + an * 1.5, 4.5, 3.5, '#ff7f96'); tondo(g, 26, -33 + an, 4.5, '#ff9fb055'); linea(g, `M34 ${-32 + an}q-4 3-7 0`, '#7a543a', 2);
+  } else {
+    g.scale(vs, 1); ovale(g, 0, 3, 34, 5, '#0002'); const d = v.dentro > 0; if (!d) { forma(g, 'M-32 2Q-20-10 10-9Q20-10 22-24Q34-30 37-18Q38 2 24 2Z', '#f0c98a'); linea(g, 'M27-26L24-40M33-25L37-38', '#f0c98a', 4); tondo(g, 24, -41, 4, '#33231a'); tondo(g, 37, -39, 4, '#33231a'); linea(g, 'M27-13q4 4 8 0', '#8a5a34', 2.3); }
+    tondo(g, -3, -20, 22, v.f); linea(g, 'M-3-20a5 5 0 0 1 8 4a11 11 0 0 1-18 4a14 14 0 0 1 9-24', '#fff9', 4.5);
+  } g.restore();
+}
+
+/* ===== Regali delle feste ===== */
+const DONI = [ // x in frazione della larghezza, disegnati sullo steccato
+  [.18, g => { linea(g, 'M0 0V-62', '#c49a5c', 6); g.save(); g.translate(0, -62); g.rotate(calmo ? .4 : T * 1.6); for (const f of ['#ff6b6b', '#ffd23f', '#4fb3ff', '#b57bf0']) { forma(g, 'M0 0L0-28Q22-24 14-8Z', f); g.rotate(Math.PI / 2); } g.restore(); tondo(g, 0, -62, 5, '#fff'); }],
+  [.43, g => { linea(g, 'M0 0V-34', '#8a5a34', 7); g.fillStyle = '#ffe2a8'; g.fillRect(-19, -66, 38, 34); forma(g, 'M-27-62L0-86L27-62Z', '#e2574c'); tondo(g, 0, -51, 8, '#5a3822'); tondo(g, 1, -49, 5.5, '#4fb3ff'); forma(g, 'M4-51l8 2-8 3z', '#ffb01f'); }],
+  [.9, g => { forma(g, 'M-17 0Q-20-32 0-34Q20-32 17 0Z', '#3f7fd9'); tondo(g, 0, -36, 12, '#ffd3b0'); forma(g, 'M-13-34Q0-26 13-34Q12-10 0-7Q-12-10-13-34Z', '#fff'); forma(g, 'M-16-40Q0-50 16-40L3-78Z', '#e23b3b'); tondo(g, -5, -38, 2, '#33231a'); tondo(g, 5, -38, 2, '#33231a'); tondo(g, 0, -33, 4, '#ff9f8a'); }],
+  [.3, g => { forma(g, 'M-9 0Q-6-20-9-32H9Q6-20 9 0Z', '#fff3df'); forma(g, 'M-30-28Q-28-62 0-62Q28-62 30-28Q0-18-30-28Z', '#e8433f'); for (const [x, y, r] of [[-13, -40, 6], [8, -49, 6], [17, -34, 4]]) tondo(g, x, y, r, '#fff'); }],
+];
+
+/* ===== Tocchi ===== */
+const prese = new Map();
+addEventListener('pointerdown', e => {
+  if (e.target !== Base.canvas) return; const [x, y] = Base.punto(e); fermo = 0; primo = false; try { Base.canvas.setPointerCapture(e.pointerId); } catch (_) { }
+  const v = visite.find(v => Math.hypot(v.x - x, v.y - 24 + ondeggia(v) * .5 - y) < 46); if (v) return tocca_visita(v);
+  if (Math.hypot((x - nuvola.x) / 90, (y - sole.y) / 58) < 1) { nuvola.presa = true; nuvola.vai = null; prese.set(e.pointerId, { tipo: 'nuvola', x, y, dx: nuvola.x - x }); return; }
+  if (Math.hypot(x - sole.x, y - sole.y) < sole.r + 16) { sole.ride = 1; nota(784, .15); nota(988, .2, .1); return; }
+  if (Math.hypot(x - ann.x, y - ann.y) < 68) { ann.presa = true; ann.auto = -1; ann.mx = ann.x; ann.my = ann.y; prese.set(e.pointerId, { tipo: 'ann', x, y }); nota(700, .08, 0, 'sine'); return; }
+  const k = semi.findIndex(s => Math.abs(x - s.x) < s.l / 2 + 4 && Math.abs(y - s.y) < 48); if (k >= 0) { scelto = k; semi[k].salto = 1; nota(392 * 2 ** (k / 12), .15); prese.set(e.pointerId, { tipo: 'seme', x, y, k, ora: [x, y] }); return; }
+  if (Math.hypot(x - cesto.x, y - cesto.y) < 70) { cesto.salto = 1; nota(330, .1); nota(440, .1, .08); return; }
+  if (y > vassoio) return; const i = buca_a(x, y); if (i >= 0) tocca_buca(i);
+});
+addEventListener('pointermove', e => {
+  const p = prese.get(e.pointerId); if (!p) return; const [x, y] = Base.punto(e); fermo = 0; if (Math.hypot(x - p.x, y - p.y) > 16) p.mosso = 1;
+  if (p.tipo === 'nuvola') nuvola.x = stringi(x + p.dx, 60, Base.w - 60); if (p.tipo === 'ann') { ann.mx = x; ann.my = y; } if (p.tipo === 'seme') p.ora = [x, y];
+});
+function lascia(e) {
+  const p = prese.get(e.pointerId); if (!p) return; prese.delete(e.pointerId);
+  if (p.tipo === 'nuvola') { nuvola.presa = false; if (!p.mosso) { if (coperto()) via(); else nuvola.scuoti = 1; } else if (coperto()) nuvola.vai = Math.abs(nuvola.x - sole.x) > 34 ? sole.x + Math.sign(nuvola.x - sole.x) * 190 : sole.x; }
+  if (p.tipo === 'ann') { ann.presa = false; const i = p.mosso ? buca_a(ann.x, ann.y) : buche.findIndex(b => serve(b) === 'acqua'); if (i >= 0 && serve(buche[i]) === 'acqua') ann.auto = i; }
+  if (p.tipo === 'seme' && p.mosso) { const i = p.ora[1] < vassoio ? buca_a(...p.ora) : -1; if (i >= 0 && !buche[i]) semina(i, p.k); }
+}
+addEventListener('pointerup', lascia); addEventListener('pointercancel', lascia);
+addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat && e.target.tagName !== 'BUTTON') { e.preventDefault(); fermo = 0; primo = false; const m = mossa(); if (m) m.fai(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) mentreEriVia(); });
+
+/* ===== La prossima mossa utile: la mostra la manina, la fa la barra spaziatrice ===== */
+function mossa() {
+  const vuota = buche.findIndex(b => !b), cerca = f => buche.findIndex(f), P = i => { const p = posto(i); return [p.x, p.y - 20]; };
+  if (scelto >= 0 && vuota >= 0) return { a: P(vuota), fai: () => semina(vuota, scelto) };
+  let i = cerca(b => b && b.s === MATURA && !b.dopo); if (i >= 0) return { a: [posto(i).x, posto(i).y - 70 * scala], fai: () => raccogli(i) };
+  i = cerca(b => serve(b) === 'acqua'); if (i >= 0) return ann.auto >= 0 ? null : { da: [ann.x, ann.y], a: [posto(i).x + 40, posto(i).y - 90 * scala], fai: () => { ann.auto = i; } };
+  if (coperto() && cerca(b => serve(b) === 'sole') >= 0) return { da: [nuvola.x, sole.y], a: [sole.x - 180, sole.y], fai: via };
+  if (vuota >= 0 && cerca(b => serve(b) === 'sole') < 0) { const k = raccolti % 8; return { a: [semi[k].x, semi[k].y], fai: () => { scelto = k; semi[k].salto = 1; } }; }
+  return null;
+}
+
+/* ===== Un passo ===== */
+function passo(dt) {
+  T += dt; fermo += dt; festa = Math.max(0, festa - dt);
+  // nuvola e sole
+  if (nuvola.vai !== null && !nuvola.presa) { const d = nuvola.vai - nuvola.x, m = (Math.abs(nuvola.vai - sole.x) < 1 ? 60 : 420) * dt; nuvola.x += stringi(d, -m, m); if (Math.abs(d) < 1) nuvola.vai = null; }
+  const cop = coperto(); if (cop || nuvola.presa) nuvola.fuori = 0; else if ((nuvola.fuori += dt) > NUVOLA_TORNA && nuvola.vai === null) nuvola.vai = sole.x;
+  luce += ((cop ? 0 : 1) - luce) * Math.min(1, dt * 4); nuvola.scuoti = Math.max(0, (nuvola.scuoti || 0) - dt * 1.4); sole.ride = Math.max(0, (sole.ride || 0) - dt);
+  // annaffiatoio
+  let meta = [casa.x, casa.y], sopra = -1;
+  if (ann.presa) { meta = [ann.mx, ann.my]; sopra = ann.my < vassoio ? buca_a(ann.x - 50, ann.y + 30) : -1; if (sopra < 0 && ann.my < vassoio) sopra = buca_a(ann.x, ann.y); }
+  else if (ann.auto >= 0) { if (serve(buche[ann.auto]) !== 'acqua') ann.auto = -1; else { const p = posto(ann.auto); meta = [Math.min(Base.w - 50, p.x + 62), p.y - (ALTEZZA[buche[ann.auto].s] + 40) * scala]; if (Math.hypot(ann.x - meta[0], ann.y - meta[1]) < 14) sopra = ann.auto; } }
+  const k = Math.min(1, dt * (ann.presa ? 22 : 7)); ann.x += (meta[0] - ann.x) * k; ann.y += (meta[1] - ann.y) * k; ann.giu += ((sopra >= 0 ? 1 : 0) - ann.giu) * Math.min(1, dt * 9);
+  if (sopra >= 0 && ann.giu > .6) {
+    const b = buche[sopra], p = posto(sopra); fermo = 0; ann.versa -= dt; if (ann.versa < 0) { ann.versa = .035; const sx = ann.x - 54, sy = ann.y + 16; gocce.push({ x: sx, y: sy, vx: caso(-50, -8) + (p.x - sx) * .7, vy: caso(0, 50), g: 620, r: caso(3.5, 5.5), f: '#5bb8f5', v: 1.2, fondo: p.y + caso(-6, 8) }); }
+    ann.suono = (ann.suono || 0) - dt; if (ann.suono < 0) { ann.suono = .13; nota(caso(900, 1500), .07, 0, 'sine', .05, 600); }
+    if (serve(b) === 'acqua') { b.q += dt / SECONDI_ACQUA; if (b.q >= 1) cresci(sopra); }
+  }
+  buche.forEach((b, i) => {
+    if (!b) return; b.pop = Math.min(1, b.pop + dt * 1.7); b.scuoti = Math.max(0, b.scuoti - dt * 1.6);
+    if (b.dopo && (b.attesa -= dt) < 0) { cresci(i); b.dopo--; b.attesa = .8; }
+    if (serve(b) === 'sole' && luce > .7 && b.pop === 1) { b.q += dt / SECONDI_SOLE; fermo = 0; if (b.q >= 1) cresci(i); }
+  });
+  for (const s of semi) s.salto = Math.max(0, (s.salto || 0) - dt * 2); cesto.salto = Math.max(0, (cesto.salto || 0) - dt * 2.4);
+  for (const p of gocce) { p.v -= dt; p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; if (p.fondo && p.y > p.fondo) p.v = 0; } gocce = gocce.filter(p => p.v > 0);
+  for (const v of voli) if ((v.t += dt * 1.25) >= 1) arrivato(v); voli = voli.filter(v => v.t < 1);
+  passo_visite(dt);
+}
+
+/* ===== Disegno ===== */
+function sfondo(g) {
+  const { w, h } = Base, o = suolo - 14, c = g.createLinearGradient(0, 0, 0, o); c.addColorStop(0, '#a9c9dc'); c.addColorStop(1, '#dbe9ee'); g.fillStyle = c; g.fillRect(0, 0, w, o + 20);
+  g.globalAlpha = luce; const l = g.createLinearGradient(0, 0, 0, o); l.addColorStop(0, '#5cc3f7'); l.addColorStop(1, '#d3f3ff'); g.fillStyle = l; g.fillRect(0, 0, w, o + 20); g.globalAlpha = 1;
+  // sole
+  g.save(); g.translate(sole.x, sole.y); if (luce > .02) { g.globalAlpha = luce; tondo(g, 0, 0, sole.r * 1.75, '#fff3b055'); g.save(); g.rotate(calmo ? 0 : T * .25); for (let i = 0; i < 12; i++) { g.rotate(Math.PI / 6); forma(g, `M${sole.r + 5}-6L${sole.r + 21} 0L${sole.r + 5} 6Z`, '#ffc42e'); } g.restore(); g.globalAlpha = 1; }
+  tondo(g, 0, 0, sole.r, '#ffd63d'); messo(g, 0, 0, sole.r / 19, 0, k => visino(k, -1 - (sole.ride ? 1 : 0), 6, sole.ride ? 1.15 : .9)); g.restore();
+  g.fillStyle = '#9ed27a'; g.beginPath(); g.ellipse(w * .22, o + 40, w * .42, 74, 0, 0, 7); g.ellipse(w * .82, o + 44, w * .4, 62, 0, 0, 7); g.fill();
+  for (let x = 10; x < w; x += 34) { g.fillStyle = '#fff8ea'; g.beginPath(); g.moveTo(x, o + 14); g.lineTo(x, o - 22); g.lineTo(x + 10, o - 32); g.lineTo(x + 20, o - 22); g.lineTo(x + 20, o + 14); g.fill(); } g.fillStyle = '#efe2c8'; g.fillRect(0, o - 14, w, 7); g.fillRect(0, o + 2, w, 7);
+  g.fillStyle = '#7cc653'; g.fillRect(0, o + 10, w, h); g.fillStyle = '#86d05d'; for (let i = 0; i < rig; i += 1) g.fillRect(0, suolo + i * ch + ch * .5, w, ch * .28);
+  for (let i = 0; i < 34; i++) { const x = (i * 197.3) % w, y = o + 26 + (i * 91.7) % (vassoio - o - 40); if (i % 4) linea(g, `M${x - 5} ${y - 8}L${x} ${y}L${x + 5} ${y - 8}`, '#5fae3d', 2.5); else fiorellino(g, x, y, i % 8 ? '#fff' : '#ffd0e4', 4); }
+  for (let i = 0; i < doni(); i++) { g.save(); g.translate(DONI[i][0] * w, o + 18); DONI[i][1](g); g.restore(); }
+  g.save(); g.translate(nuvola.x + (calmo ? 0 : Math.sin(nuvola.scuoti * 26) * 9 * nuvola.scuoti), sole.y + 17); g.scale(sole.r / 47, sole.r / 47); g.fillStyle = '#0001'; for (const [f, dy] of [['#8fb0c2', 5], ['#fff', 0]]) { g.fillStyle = f; g.beginPath(); for (const [x, y, r] of [[-50, 10, 26], [-20, -10, 35], [20, -6, 33], [52, 12, 24]]) { g.moveTo(x + r, y + dy); g.arc(x, y + dy, r, 0, 7); } g.roundRect(-74, 8 + dy, 148, 28, 14); g.fill(); } visino(g, 6, 13, 1.35); g.restore();
+}
+function disegna_buca(g, i) {
+  const p = posto(i), b = buche[i]; g.save(); g.translate(p.x, p.y); g.scale(scala, scala);
+  if (!b && scelto >= 0) { g.globalAlpha = calmo ? .8 : .55 + .35 * Math.sin(T * 6); ovale(g, 0, 4, 84, 30, '#fff59a'); g.globalAlpha = 1; }
+  ovale(g, 0, 7, 70, 21, '#5fae3d'); ovale(g, 0, 3, 66, 20, b && b.s % 2 === 1 || b && b.s === 3 || b && b.q > .3 && serve(b) === 'acqua' ? '#6b4226' : '#94633a'); ovale(g, 0, -1, 56, 14, b ? '#7d5030' : '#a87245'); if (!b) ovale(g, 0, 0, 27, 9, '#4d2f1b');
+  if (b) {
+    const e = b.pop < 1 && !calmo ? 1 - Math.pow(2, -9 * b.pop) * Math.cos(b.pop * 11) : 1, sw = calmo ? 0 : Math.sin(T * 1.6 + i * 2) * .025 + Math.sin(b.scuoti * 24) * .09 * b.scuoti + (festa ? Math.sin(T * 9 + i) * .07 : 0);
+    if (!b.s) { ovale(g, 0, -6, 26, 14, '#94633a'); g.save(); g.translate(0, -15); g.scale(e, e); ovale(g, 0, 0, 10, 7, '#f3dca4', .3); linea(g, 'M-4-2q4-3 8 0', '#c9a45c', 2); g.restore(); }
+    else { g.rotate(sw); g.scale(2 - e > 0 ? Math.min(1.3, 2 - e) * Math.min(1, b.pop * 5 + .3) : 1, Math.max(.05, e)); if (b.s === 1) g.scale(1.45, 1.45); PIANTA[b.p](g, b.s); }
+  } g.restore();
+}
+function fumetto(g, i) { // goccia o sole, con l'anello che si riempie; per le piante mature una stella
+  const b = buche[i]; if (!b || b.dopo || b.pop < .8) return; const p = posto(i), k = serve(b), y0 = p.y - ALTEZZA[b.s] * scala - 16, x = Math.min(Base.w - 34, p.x + (b.s === MATURA ? 72 : b.s > 1 ? 62 : 44) * scala), y = Math.max(34, y0 + (b.s > 1 ? 26 : 0)) + (calmo ? 0 : Math.sin(T * 3 + i) * 3);
+  if (!k) { stella(g, x, y + 10, 19 + (calmo ? 0 : Math.sin(T * 5) * 2), '#fff'); stella(g, x, y + 10, 13, '#ffcb2e'); return; }
+  tondo(g, x, y, 29, '#22304a22'); tondo(g, x, y, 26, '#fff'); g.strokeStyle = k === 'acqua' ? '#3f9fe8' : '#ffb01f'; g.lineWidth = 6; g.lineCap = 'round'; if (b.q > 0) { g.beginPath(); g.arc(x, y, 23, -1.57, -1.57 + b.q * 6.283); g.stroke(); }
+  if (k === 'acqua') messo(g, x, y, 1, 0, c => { forma(c, 'M0-15Q13 1 11 7A11.5 11.5 0 0 1-11 7Q-13 1 0-15Z', '#4db0f5'); ovale(c, -4, 6, 2.5, 4.5, '#fff9'); });
+  else { for (let a = 0; a < 8; a++) { const q = a * .785; linea(g, `M${x + Math.cos(q) * 11} ${y + Math.sin(q) * 11}L${x + Math.cos(q) * 15} ${y + Math.sin(q) * 15}`, '#ffb01f', 3.5); } tondo(g, x, y, 8.5, '#ffcb2e'); }
+}
+function disegna_vassoio(g) {
+  const { w, h } = Base; g.fillStyle = '#a86f3f'; g.fillRect(0, vassoio, w, h); g.fillStyle = '#c58a52'; g.fillRect(0, vassoio, w, 9); g.fillStyle = '#0000000d'; for (let y = vassoio + 40; y < h; y += 34) g.fillRect(0, y, w, 3);
+  semi.forEach((s, k) => { const su = scelto === k, a = s.l / 2, q = Math.min(1, s.salto || 0); g.save(); g.translate(s.x, s.y - (su ? 7 : 0) - (calmo ? 0 : Math.sin(q * Math.PI) * 13)); g.fillStyle = '#0003'; g.beginPath(); g.roundRect(-a, -37, a * 2, 84, 10); g.fill(); g.fillStyle = su ? '#fff59a' : '#fff6e3'; g.beginPath(); g.roundRect(-a, -42, a * 2, 84, 10); g.fill(); if (su) { g.strokeStyle = '#ff7a3d'; g.lineWidth = 5; g.stroke(); } g.fillStyle = '#7cc653'; g.beginPath(); g.roundRect(-a, -42, a * 2, 15, [10, 10, 0, 0]); g.fill(); fr(g, s.p, 0, 8, Math.min(1.08, a / 31)); g.restore(); });
+  // cesto
+  g.save(); g.translate(cesto.x, cesto.y - (calmo ? 0 : Math.sin(cesto.salto * Math.PI) * 9)); linea(g, 'M-40-14Q-38-66 0-66Q38-66 40-14', '#8a5426', 7); nelCesto.forEach((f, i) => fr(g, f.p, (i % 3 - 1) * 24 + (i / 3 | 0) * 4 - 4, -18 - (i / 3 | 0) * 13, .72, f.a)); forma(g, 'M-50-14H50L39 24Q38 30 30 30H-30Q-38 30-39 24Z', '#d99a4e'); linea(g, 'M-44 2H44M-41 15H41', '#b57834', 4); linea(g, 'M-50-14H50', '#eab56b', 9); g.restore();
+}
+function disegna_ann(g) {
+  g.save(); g.translate(ann.x, ann.y); g.rotate(-ann.giu * .55); if (!ann.presa && ann.auto < 0 && !calmo && buche.some(b => serve(b) === 'acqua')) g.rotate(Math.sin(T * 7) * .05);
+  linea(g, 'M22-22Q56-30 50 4Q46 24 26 22', '#2f6fc0', 8); linea(g, 'M-24 14L-50-14', '#3f86dd', 12); forma(g, 'M-61-10L-42-29L-38-20L-54-4Z', '#2f6fc0'); g.fillStyle = '#4b95ec'; g.beginPath(); g.roundRect(-28, -22, 56, 54, 12); g.fill(); ovale(g, 0, -22, 26, 8, '#2f6fc0'); ovale(g, 0, -21, 20, 5, '#8fd3f4'); visino(g, 6, 10, 1.1); g.restore();
+}
+function disegna(g) {
+  sfondo(g); const cose = [...buche.map((_, i) => ({ y: posto(i).y, f: () => disegna_buca(g, i) })), ...visite.filter(v => v.tipo === 'coniglio' || v.tipo === 'lumaca').map(v => ({ y: v.y, f: () => disegna_visita(g, v) }))].sort((a, b) => a.y - b.y);
+  cose.forEach(c => c.f()); buche.forEach((_, i) => fumetto(g, i)); visite.filter(v => v.tipo === 'farfalla' || v.tipo === 'ape').forEach(v => disegna_visita(g, v));
+  disegna_vassoio(g);
+  for (const p of gocce) { if (p.stella) { g.globalAlpha = Math.min(1, p.v * 3); stella(g, p.x, p.y, p.r * 1.4, p.f); g.globalAlpha = 1; } else ovale(g, p.x, p.y, p.r * .8, p.r * 1.3, p.f); }
+  disegna_ann(g);
+  for (const v of voli) { const t = stringi(v.t, 0, 1), e = t * t * (3 - 2 * t); fr(g, v.p, v.x0 + (cesto.x - v.x0) * e, v.y0 + (cesto.y - 20 - v.y0) * e - Math.sin(e * Math.PI) * 120, 1.25 - .5 * e, calmo ? 0 : v.g * e); }
+  for (const p of prese.values()) if (p.tipo === 'seme' && p.mosso) fr(g, SEMI[p.k], p.ora[0], p.ora[1] - 26, 1.15);
+  if (festa) { const s = Base.pilota ? `Evviva ${Base.pilota}!` : 'Evviva!', e = calmo ? 1 : Math.min(1, (4 - festa) * 4) * Math.min(1, festa * 4), d = Math.min(84, Base.w / s.length * 1.55); g.save(); g.translate(Base.w / 2, suolo + 74); g.scale(e, e); g.font = `800 ${d}px "Baloo 2","Arial Rounded MT Bold",system-ui,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 14; g.strokeStyle = '#22304a'; g.strokeText(s, 0, 0); g.fillStyle = '#ffe04a'; g.fillText(s, 0, 0); g.restore(); }
+  if (fermo > (primo ? 1.6 : AIUTO) && !prese.size && !festa) { const m = mossa(); if (m) { const t = (T * .55) % 1, e = calmo ? 1 : stringi(t * 1.7 - .2, 0, 1), k = m.da ? e * e * (3 - 2 * e) : 1, d = m.da || m.a; Base.mano(g, d[0] + (m.a[0] - d[0]) * k, d[1] + (m.a[1] - d[1]) * k + (m.da || calmo ? 0 : Math.abs(Math.sin(T * 4)) * 14)); } }
+}
+
+/* ===== Via ===== */
+carica(); mentreEriVia();
+Base.avvia({ titolo: 'Il Mio Giardino', passo, disegna, misura });
+Base.passi(raccolti % PER_FESTA, PER_FESTA);
+</script>
+</body>
+</html>

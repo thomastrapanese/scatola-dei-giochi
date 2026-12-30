@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Buonanotte a Tutti</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&display=swap">
+<style>
+body{background:#1d2850}
+/* il pulsante per ricominciare: piccolo e quasi trasparente, per non svegliare nessuno */
+#giorno{position:fixed;right:14px;bottom:14px;z-index:2;width:58px;height:58px;border-radius:50%;background:#c9d4ff2e;color:#e6ebff;display:grid;place-items:center;opacity:0;pointer-events:none;transition:opacity 3s}
+#giorno.si{opacity:.75;pointer-events:auto}
+</style>
+</head>
+<body>
+<button id="giorno" aria-label="Ricomincia" tabindex="-1"></button>
+<script src="../../shell/plugin.js"></script>
+<script src="../../shell/base.js"></script>
+<script src="../../shell/animali.js"></script>
+<script>
+/* Prima di dormire: in ogni stanza si rimbocca la coperta, si dà il peluche e si spegne la lampada. Tutto lento e piano. */
+
+/* ===== Cose facili da cambiare ===== */
+let RITMO = 1;                 // 1 = lento e calmo, 2 = il doppio più veloce
+const AIUTO = 5;               // dopo quanti secondi fermi arriva la manina
+const VOLUME = .08;            // volume dei suoni all'inizio: cala a ogni animale addormentato
+const CANTA = 2;               // quante volte si ripete la ninna nanna
+const BATTITO = .86;           // secondi per ogni battito della ninna nanna (più grande = più lenta)
+
+const { tondo, ovale, forma, linea, nota } = Base, INK = '#2b2440', TAU = Math.PI * 2, mosso = Base.calmo ? 0 : 1, sin = Math.sin, $ = i => document.getElementById(i);
+const lim = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), dolce = t => t * t * (3 - 2 * t), mix = (a, b, t) => a + (b - a) * t;
+const rnd = i => { const s = Math.sin(i * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
+const mescola = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const rr = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
+const tinta = (a, b, t) => 'rgb(' + a.map((v, i) => Math.round(mix(v, b[i], t))) + ')';
+function stella(c, x, y, r, f, a = 0) { c.fillStyle = f; c.beginPath(); for (let i = 0; i < 10; i++) { const q = a - Math.PI / 2 + i * Math.PI / 5, k = i % 2 ? r * .52 : r; c.lineTo(x + Math.cos(q) * k, y + sin(q) * k); } c.closePath(); c.fill(); }
+const nuvola = (c, x, y, k, f) => { ovale(c, x, y, 58 * k, 20 * k, f); tondo(c, x - 22 * k, y - 12 * k, 22 * k, f); tondo(c, x + 14 * k, y - 20 * k, 29 * k, f); };
+
+/* ===== Gli animali. corpo, pancia; occhi: x, y, raggio, palpebra sinistra e destra; bocca: altezza dello sbadiglio ===== */
+const CHI = {
+  gatto: ['#f59a3c', '#fff1de', 36, 48, 5.5, '#f59a3c', '#f59a3c', 71], cane: ['#c98b55', '#fff1de', 37, 47, 5.5, '#fff1de', '#c98b55', 74],
+  coniglio: ['#fff', '#ffe3ea', 38, 57, 5.5, '#fff', '#fff', 75], maiale: ['#ffabbd', '#ffd0da', 33, 46, 5.5, '#ffabbd', '#ffabbd', 79],
+  rana: ['#58b947', '#bfe89a', 30, 29, 10, '#58b947', '#58b947', 71], leone: ['#f7b844', '#fff1de', 39, 49, 5.5, '#f7b844', '#f7b844', 71],
+  panda: [INK, '#fff', 37, 49, 4.6, INK, INK, 72], pulcino: ['#ffd84d', '#ffeb9c', 36, 50, 5.5, '#ffd84d', '#ffd84d', 65],
+  pinguino: ['#36466e', '#fff', 37, 48, 5.5, '#fff', '#fff', 66],
+};
+const FOTO = {};
+for (const n in CHI) { const m = FOTO[n] = new Image(); m.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="400" height="400">${ANIMALI[n][1]}</svg>`); }
+function testa(c, n, x, y, s, giro, chiusi, sbadiglio) {
+  const [, , ox, oy, r, p1, p2, by] = CHI[n]; c.save(); c.translate(x, y); c.rotate(giro); c.scale(s / 100, s / 100); c.translate(-50, -50);
+  if (FOTO[n].complete) c.drawImage(FOTO[n], 0, 0, 100, 100);
+  if (chiusi > .02) for (const [u, f] of [[ox, p1], [100 - ox, p2]]) {
+    const q = r + 1.5, giu = oy - q + 2 * q * chiusi; c.save(); c.beginPath(); c.arc(u, oy, q, 0, TAU); c.clip(); c.fillStyle = f; c.fillRect(u - q, oy - q - 1, 2 * q + 1, 2 * q * chiusi + 1); c.restore();
+    const l = Math.sqrt(Math.max(0, q * q - (giu - oy) ** 2)), k = dolce(lim((chiusi - .7) / .3)), a = mix(l, r + .8, k), yy = mix(giu, oy, k);
+    if (chiusi > .3) linea(c, `M${u - a} ${yy}Q${u} ${yy + r * 1.3 * k} ${u + a} ${yy}`, n === 'panda' ? '#fff' : INK, 2.6);
+  }
+  if (sbadiglio > .02) { ovale(c, 50, by, 9.5 * (.6 + sbadiglio * .4), 11 * sbadiglio, INK); ovale(c, 50, by + 5 * sbadiglio, 6 * sbadiglio, 4.5 * sbadiglio, '#f2708a'); }
+  c.restore();
+}
+
+/* ===== Peluche: centrati in 0,0, alti circa 50 ===== */
+const muso = (c, y = 0, d = 6) => { tondo(c, -d, y, 2, INK); tondo(c, d, y, 2, INK); linea(c, `M-3 ${y + 5}q3 3 6 0`, INK, 1.8); };
+const PELUCHE = {
+  orsetto(c) { for (const q of [-1, 1]) { tondo(c, q * 11, -21, 6, '#b97a45'); ovale(c, q * 15, 6, 6, 9, '#b97a45', q * -.5); ovale(c, q * 9, 21, 7, 6, '#a86d3a'); } ovale(c, 0, 9, 14, 15, '#c98b55'); ovale(c, 0, 10, 8, 9, '#f1d3a8'); tondo(c, 0, -11, 14, '#c98b55'); ovale(c, 0, -6, 7, 5, '#f1d3a8'); muso(c, -12); },
+  coniglietto(c) { for (const q of [-1, 1]) { ovale(c, q * 6, -26, 4.5, 13, '#d9c8f7', q * .15); ovale(c, q * 14, 7, 5, 9, '#c4aef0', q * -.5); ovale(c, q * 9, 21, 7, 6, '#c4aef0'); } ovale(c, 0, 9, 13, 14, '#d9c8f7'); tondo(c, 0, 9, 7, '#fff'); tondo(c, 0, -10, 13, '#d9c8f7'); muso(c, -10); },
+  stellina(c) { c.lineJoin = 'round'; c.lineWidth = 8; c.strokeStyle = '#f7c948'; stella(c, 0, 0, 23, '#f7c948'); c.stroke(); muso(c, -2, 7); },
+  balena(c) { forma(c, 'M16 2Q22-4 20-16 12-18 10-12 26-26 34-14 28-12 26-12 30 8 12 18-10 24-24 12-30-2-22-12-8-22 8-8Z', '#6fb1e0'); forma(c, 'M-27 5Q-8 14 16 14-2 22-18 15Z', '#e3f2fb'); tondo(c, -14, -2, 2.2, INK); linea(c, 'M-22 5q4 3 7 1', INK, 1.8); },
+  dinosauro(c) { forma(c, 'M-12-24Q8-28 8-10 10 4 28 14 14 22-8 22-20 20-16 2-26 0-24-12-20-22-12-24Z', '#7cc88a'); for (const [x, y] of [[3, -23], [9, -10], [15, 2]]) tondo(c, x, y, 4, '#f5a35c'); ovale(c, -6, 12, 6, 8, '#cdeecb'); tondo(c, -13, -13, 2.2, INK); linea(c, 'M-22-6q4 3 8 1', INK, 1.8); },
+  nuvoletta(c) { nuvola(c, 0, 8, .46, '#e8f1ff'); muso(c, 1); for (const q of [-1, 1]) tondo(c, q * 11, 6, 2.6, '#ffc2d0'); },
+};
+
+/* ===== Le stanze ===== */
+const STANZE = [ // parete, disegnino, coperta, testiera, motivo, peluche
+  ['#f3cf9f', '#f9dfbb', '#7f9fdc', '#b57d4f', 'stelle', 'orsetto'], ['#a9cfe0', '#bfe0ec', '#ef9a86', '#8a6fb0', 'nuvole', 'balena'],
+  ['#e9b7c2', '#f3cbd3', '#8f83cf', '#c98a5a', 'pois', 'coniglietto'], ['#b5d6b0', '#c8e3c3', '#f0bd62', '#a56f4a', 'righe', 'dinosauro'],
+  ['#c6bbe6', '#d6cdf0', '#6fb7b0', '#c2814f', 'lune', 'stellina'], ['#f0c2a0', '#f7d4b8', '#d98aa8', '#7f8fb5', 'cuori', 'nuvoletta'],
+];
+const MOTIVI = {
+  stelle: (c, x, y, f) => stella(c, x, y, 7, f, .2), nuvole: (c, x, y, f) => nuvola(c, x, y, .2, f), pois: (c, x, y, f) => tondo(c, x, y, 5.5, f), righe() { },
+  lune: (c, x, y, f) => { c.fillStyle = f; c.beginPath(); c.arc(x, y, 7, .6, 5); c.quadraticCurveTo(x - 3, y, x + 5.8, y + 4); c.fill(); }, cuori: (c, x, y, f) => forma(c, `M${x} ${y + 6}q-13-9-6-13 4-2 6 3 2-5 6-3 7 4-6 13`, f),
+};
+
+/* ===== Stato ===== */
+let T = 0, modo = 'casa', mt = 0, attiva = null, fermo = 0, fatti = 0, buio = 0, fin = 0, stanze = [], dito = null, zeta = [], cam = { x: 0, y: 0, z: 1 }, da = null, primo = true, russa = 2, brilli = [], casa = {};
+const V = () => VOLUME * (1 - fatti * .11);
+function nuova() {
+  const chi = mescola(Object.keys(CHI)).slice(0, 6);
+  stanze = STANZE.map((s, i) => ({ i, s, n: chi[i], coperta: 0, vuole: 0, peluche: 0, luce: 1, accesa: true, px: 112, py: -26, va: false, chiusi: 0, bocca: 0, giu: 0, gira: 0, verso: 1, st: 0, dorme: false }));
+  modo = 'casa'; mt = 0; fermo = 0; fatti = 0; attiva = null; dito = null; zeta = []; brilli = []; russa = 2; $('giorno').classList.remove('si'); $('giorno').tabIndex = -1; musica = null; indietro();
+}
+function misura() {
+  const w = Base.w, h = Base.h, largo = w > h * 1.05, col = largo ? 3 : 2, rig = largo ? 2 : 3, tetto = largo ? 96 : 134, terra = 36, rh = (h - tetto - terra - 12) / rig, rw = Math.min((w - 56) / col, rh * 1.55);
+  casa = { col, rig, tetto, rw, rh, x: (w - rw * col) / 2, y: 12 + tetto, w: rw * col, h: rh * rig, k: Math.min(rw / 300, (rh - 14) / 206) };
+  da = null; cam = mira();
+}
+const angolo = i => [casa.x + (i % casa.col) * casa.rw, casa.y + (i / casa.col | 0) * casa.rh];
+const posto = i => { const [x, y] = angolo(i); return [x + casa.rw / 2, y + casa.rh - 15 * casa.k]; };
+function mira() { // dove guarda la telecamera
+  const w = Base.w, h = Base.h;
+  if (modo === 'fine') { const z = Math.min(.8, (h - 300) / (casa.h + casa.tetto)); return { x: w / 2, y: h - h / 2 / z, z }; }
+  if (!attiva) return { x: w / 2, y: h / 2, z: 1 };
+  const [x, y] = angolo(attiva.i); return { x: x + casa.rw / 2, y: y + casa.rh / 2, z: Math.min(w / (casa.rw * 1.05), h / (casa.rh * 1.05)) };
+}
+function viaggio(m) { da = { ...cam, t: 0, d: Base.calmo ? .01 : m }; }
+const nelMondo = ([x, y]) => [(x - Base.w / 2) / cam.z + cam.x, (y - Base.h / 2) / cam.z + cam.y];
+
+/* ===== Schermate ===== */
+function entra(s) { attiva = s; modo = 'stanza'; mt = 0; fermo = primo ? AIUTO - 2.2 : 0; primo = false; dito = null; viaggio(1.7); nota(330, 1, 0, 'sine', V() * .8); nota(392, 1.2, .25, 'sine', V() * .7); indietro(); }
+function torna() { if (dito) molla(); attiva = null; modo = 'casa'; mt = 0; fermo = 0; viaggio(2); indietro(); }
+function indietro() { if (window.Shell) Shell.indietro(modo === 'stanza' ? torna : null, 'Torna alla casetta'); }
+function finale() { modo = 'fine'; mt = 0; attiva = null; viaggio(5); indietro(); }
+$('giorno').innerHTML = Base.icona('<path d="M4 17h16M7 17a5 5 0 0 1 10 0M12 5v3M4.500 9.500l2 1.500M19.500 9.500l-2 1.500M8 21h8"/>');
+$('giorno').onclick = () => { $('giorno').blur(); nuova(); viaggio(3); };
+
+/* ===== Ninna nanna di Brahms: note e battiti (una riga per ogni battuta, in tre quarti) ===== */
+const DO = { d: 261.63, r: 293.66, m: 329.63, f: 349.23, s: 392, l: 440, i: 493.88, D: 523.25 };
+const CANTO = 'm.5 m.5 s1.5 m.5 m1 s2 m.5 s.5 D1 i1.5 l.5 l1 s1 r.5 m.5 f1.5 r.5 r.5 m.5 f2 r.5 f.5 i.5 l.5 s1 i1 D2 d.5 d.5 D2 l.5 f.5 s2 m.5 d.5 f1 s1 l1 s2 d.5 d.5 D2 l.5 f.5 s2 m.5 d.5 f1 m1 r1 d2'.split(' ').map(n => [DO[n[0]], +n.slice(1)]);
+const BASSI = 'ddddsssdfdfdfdsd';      // un accordo per battuta
+const ACCORDI = { d: [130.81, 196, 329.63], s: [98, 196, 246.94], f: [87.31, 174.61, 220] };
+let musica = null;
+function canta(dt) {
+  if (!musica) { if (mt > 5 && !Base.calmo || mt > 2 && Base.calmo) musica = { t: 0, giro: 0, i: 0, quando: 0, b: 0 }; return; }
+  const m = musica; if (m.giro >= CANTA) return;
+  m.t += dt; const v = .1 * (1 - m.giro * .35);
+  if (m.i < CANTO.length && m.t >= m.quando) { const [f, d] = CANTO[m.i++], s = d * BATTITO; nota(f, s + .9, 0, 'sine', v); nota(f * 2, s * .7 + .3, 0, 'sine', v * .22); m.quando += s; }
+  while (m.b < 48 && m.t >= (1 + m.b) * BATTITO) { const a = ACCORDI[BASSI[m.b / 3 | 0]]; nota(a[m.b % 3], 1.7, 0, 'sine', v * (m.b % 3 ? .3 : .55)); m.b++; }
+  if (m.t > 50 * BATTITO) { m.giro++; m.t = 0; m.i = 0; m.quando = 0; m.b = 0; }
+}
+
+/* ===== Le dita ===== */
+const locale = (p, s) => { const [x, y] = nelMondo(p), [ox, oy] = posto(s.i); return [(x - ox) / casa.k, (y - oy) / casa.k]; };
+const qualeStanza = p => { const [x, y] = nelMondo(p); return stanze.find((s, i) => { const [a, b] = angolo(i); return x > a && x < a + casa.rw && y > b && y < b + casa.rh; }); };
+const rigira = s => { if (s.gira > 0) return; s.gira = 1; s.verso *= -1; nota(262, .7, 0, 'sine', V() * .6, 294); };
+function tocca(e) {
+  if (dito) return; const p = Base.punto(e);
+  if (modo === 'fine') { if (fin > .7) { const b = stelle().find(q => Math.hypot(q.x - p[0], q.y - p[1]) < 50); if (b) { brilli.push({ i: b.i, t: 0 }); nota([392, 523.25, 659.26, 784][b.i % 4], 1.6, 0, 'sine', .035); } } return; }
+  const s = qualeStanza(p); if (!s) return;
+  if (modo === 'casa') { if (s.dorme) rigira(s); else entra(s); return; }
+  if (s !== attiva) { if (mt < .8 || attiva.st) return; if (s.dorme) rigira(s); else entra(s); return; }
+  if (s.st) { if (s.dorme) rigira(s); return; }
+  if (da && da.t < .4) return; const [x, y] = locale(p, s); fermo = 0; dito = { id: e.pointerId, s, x, y, x0: x, y0: y, c0: s.coperta, cosa: null };
+  if (!s.peluche && Math.hypot(x - s.px, y - s.py) < 44) { dito.cosa = 'peluche'; s.va = false; }
+  else if (s.accesa && x < -74 && y > -140) { dito.cosa = 'lampada'; spegni(s); }
+  else if (s.vuole < 1 && Math.abs(x) < 84 && y > -96) dito.cosa = 'coperta';
+  else if (Math.abs(x) < 60 && y < -80) { s.gira = s.gira || 1; nota(392, .4, 0, 'sine', V() * .6, 440); }
+}
+function muove(e) {
+  if (!dito || e.pointerId !== dito.id) return; const s = dito.s; [dito.x, dito.y] = locale(Base.punto(e), s); fermo = 0;
+  if (dito.cosa === 'coperta') { s.vuole = Math.max(s.vuole, lim(dito.c0 + (dito.y0 - dito.y) / 44)); if (s.vuole >= .97) fatto(s); }
+}
+function molla() {
+  if (!dito) return; const s = dito.s, d = dito; dito = null; const tocco = Math.hypot(d.x - d.x0, d.y - d.y0) < 9;
+  if (d.cosa === 'coperta') { if (tocco) s.vuole = lim(s.vuole + .4); if (s.vuole > .7) s.vuole = 1; nota(294 + s.vuole * 90, .8, 0, 'sine', V() * .7); if (s.vuole === 1) fatto(s); }
+  if (d.cosa === 'peluche' && (tocco || Math.abs(d.x) < 100 && d.y < -15)) { s.va = true; nota(349, .8, 0, 'sine', V() * .7); }
+}
+function spegni(s) { s.accesa = false; nota(240, .12, 0, 'sine', V() * 1.2, 180); nota(330, 1.4, .3, 'sine', V() * .6, 262); fatto(s); }
+const fatto = () => { fermo = 0; };
+addEventListener('pointermove', muove); for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (dito && e.pointerId === dito.id) molla(); });
+
+/* ===== Il tempo che passa ===== */
+const verso = (v, a, passo) => v < a ? Math.min(a, v + passo) : Math.max(a, v - passo);
+function passo(vero) {
+  const dt = vero * RITMO; T += dt; mt += dt; fermo += dt;
+  if (da) { da.t = Math.min(1, da.t + dt / da.d); const k = dolce(da.t), m = mira(); cam.z = da.z * Math.pow(m.z / da.z, k); const q = Math.abs(m.z - da.z) < .01 ? k : (1 / da.z - 1 / cam.z) / (1 / da.z - 1 / m.z); cam.x = mix(da.x, m.x, q); cam.y = mix(da.y, m.y, q); if (da.t === 1) { da = null; cam = m; } }
+  buio = verso(buio, fatti / 6, dt * .12); fin = verso(fin, modo === 'fine' ? 1 : 0, dt / (modo === 'fine' ? 5 : 2.5));
+  for (const s of stanze) {
+    s.coperta = verso(s.coperta, s.vuole, dt * (dito && dito.s === s ? 3 : .8)); s.luce = verso(s.luce, s.accesa ? 1 : 0, dt / 1.8); if (s.gira > 0) s.gira = Math.max(0, s.gira - dt / 3.2);
+    if (!s.peluche) {
+      const mano = dito && dito.s === s && dito.cosa === 'peluche', [x, y] = mano ? [dito.x, dito.y - 8] : s.va ? [45, -88] : [112, -26], k = 1 - Math.exp(-dt * (mano ? 14 : 3)); s.px += (x - s.px) * k; s.py += (y - s.py) * k;
+      if (s.va && Math.hypot(s.px - 45, s.py + 88) < 2) { s.peluche = 1; s.px = 45; s.py = -88; nota(392, 1, 0, 'sine', V() * .7); nota(523, 1.2, .2, 'sine', V() * .5); fatto(s); }
+    }
+    const fatte = (s.vuole >= 1) + s.peluche + !s.accesa;
+    if (fatte === 3 && !s.st && s.coperta >= 1) { s.st = .01; if (dito && dito.s === s) dito = null; }
+    if (s.st && s.st < 99) {
+      const prima = s.st; s.st += dt; const t = s.st; s.bocca = dolce(lim((t - 1.6) / .9)) * (1 - dolce(lim((t - 3.1) / .8))); if (prima < 1.7 && t >= 1.7) nota(440, 1.7, 0, 'sine', V() * .7, 220);
+      s.chiusi = Math.max(s.chiusi, s.bocca * .85, .5 * lim(t) + .5 * dolce(lim((t - 3.6) / 1.8))); s.giu = dolce(lim((t - 3) / 2.4));
+      if (!s.dorme && t > 5.4) { s.dorme = true; fatti++; russa = .3; }
+      if (t > 8.6) { s.st = 99; if (attiva === s) torna(); }
+    } else if (!s.dorme) { const batte = sin(T * .8 + s.i * 1.9) > .985 ? 1 : 0; s.chiusi = verso(s.chiusi, Math.max(batte, fatte * .11), dt * 5); }
+  }
+  // russano piano, uno alla volta
+  const dormono = stanze.filter(s => s.dorme); russa -= dt;
+  if (dormono.length && russa <= 0 && modo !== 'fine') { const s = attiva && attiva.dorme ? attiva : dormono[Math.random() * dormono.length | 0], v = V() * (attiva === s ? .6 : .35); nota(165, 1.3, 0, 'sine', v, 215); nota(230, 1.1, 1.5, 'sine', v * .6, 175); russa = 4.4; }
+  zeta = zeta.filter(z => (z.t += dt) < 4); for (const s of dormono) { s.zz = (s.zz ?? .2) - dt; if (s.zz <= 0) { s.zz = 2.4 + Math.random(); zeta.push({ s, t: 0 }); } }
+  brilli = brilli.filter(b => (b.t += dt) < 2.5);
+  if (modo === 'casa' && fatti === 6 && mt > 3) finale();
+  if (modo === 'fine') { canta(dt); if (mt > 9 && !$('giorno').classList.contains('si')) { $('giorno').classList.add('si'); $('giorno').tabIndex = 0; } }
+}
+
+/* ===== Disegno di una stanza: 0,0 è il centro del pavimento, largo 300 e alto 206 ===== */
+function stanza(c, s) {
+  const [par, mot, cop, tes, nome, pel] = s.s, [x, y] = angolo(s.i), [ox, oy] = posto(s.i), k = casa.k, rw = casa.rw / k, rh = casa.rh / k, alto = 15 - rh, t = T + s.i * 1.7;
+  c.save(); c.beginPath(); c.rect(x, y, casa.rw, casa.rh); c.clip(); c.translate(ox, oy); c.scale(k, k);
+  c.fillStyle = par; c.fillRect(-rw / 2, alto, rw, rh); const g = Math.ceil(rw / 80);
+  if (nome === 'righe') for (let i = -g; i <= g; i++) rr(c, i * 34 - 8, alto, 16, rh, 0, mot);
+  else for (let j = 0; j * 36 < rh; j++) for (let i = -g; i <= g; i++) MOTIVI[nome](c, i * 44 + (j % 2) * 22, alto + 20 + j * 36, mot);
+  c.fillStyle = '#b98a62'; c.fillRect(-rw / 2, -22, rw, 40); rr(c, -rw / 2, -26, rw, 6, 0, '#fff3e0'); ovale(c, 6, 2, 128, 13, '#e9d6bf'); ovale(c, 6, 2, 112, 9, '#d9bfa4');
+  // finestra con la notte fuori
+  rr(c, 82, -186, 62, 68, 9, '#fff3e0'); rr(c, 88, -180, 50, 56, 5, '#27366f'); tondo(c, 124, -164, 8, '#f6ecc0'); for (const [a, b] of [[97, -168], [104, -146], [128, -138], [94, -134]]) tondo(c, a, b, 1.7, '#dfe6ff'); linea(c, 'M113-180V-124M88-152H138', '#fff3e0', 4);
+  // quadretto
+  rr(c, -136, -182, 44, 40, 6, '#fff3e0'); rr(c, -131, -177, 34, 30, 3, cop); MOTIVI[nome === 'righe' ? 'pois' : nome](c, -114, -162, '#fff3e0');
+  if (rh > 262) { // parete alta (schermo in piedi): una mensola con i libri e le stelline appese
+    rr(c, -124, -222, 96, 8, 4, '#b98a62'); let u = -116; for (const [l, a, f] of [[11, 30, cop], [9, 26, '#fff3e0'], [13, 33, tes], [10, 28, mot]]) { rr(c, u, -222 - a, l, a, 2, f); u += l + 2; } tondo(c, -48, -234, 12, '#fff3e0'); tondo(c, -48, -234, 7, cop);
+    for (const [q, l] of [[30, 34], [62, 52], [94, 30]]) { linea(c, `M${q} ${alto}V${alto + l}`, '#fff3e0', 2); stella(c, q, alto + l + 8, 11, '#fff3e0', sin(t * .6 + q) * .15 * mosso); }
+  }
+  // letto
+  rr(c, -84, -184, 168, 120, [44, 44, 8, 8], tes); rr(c, -72, -172, 144, 100, [34, 34, 4, 4], '#ffffff22'); rr(c, -80, -118, 160, 112, 16, '#dfe6f5'); rr(c, -62, -154, 124, 62, 26, '#fff'); linea(c, 'M-50-104Q0-94 50-104', '#e6dccb', 3);
+  // chi dorme qui
+  const [corpo, pancia] = CHI[s.n], sveglio = 1 - s.giu, resp = sin(t * (s.dorme ? 1.3 : 1.8)) * mosso, gi = sin(s.gira * Math.PI) * s.verso, dondola = sin(t * 1.1) * .05 * sveglio * mosso, abbraccia = s.va ? 1 : 0;
+  ovale(c, 0, -58, 36, 40 + resp, corpo); ovale(c, 0, -52, 23, 29 + resp, pancia); for (const q of [-1, 1]) ovale(c, q * 16, -20, 13, 10, s.n === 'pulcino' || s.n === 'pinguino' ? '#f5a03c' : corpo);
+  c.save(); c.translate(-31, -80); c.rotate(.55 + sin(t * 1.6) * .06 * sveglio * mosso); ovale(c, 0, 15, 9, 20, corpo); c.restore();
+  if (!abbraccia) { c.save(); c.translate(31, -80); c.rotate(-.55); ovale(c, 0, 15, 9, 20, corpo); c.restore(); }
+  testa(c, s.n, gi * 10, -130 + s.giu * 5 + resp * .7, 92, dondola + gi * .24 - s.giu * .09, s.chiusi, s.bocca);
+  // coperta
+  const cy = mix(-54, -92, s.coperta), gonfio = resp * 1.6; c.beginPath(); c.moveTo(-87, -4); c.lineTo(-86, cy + 10); c.quadraticCurveTo(-84, cy, -70, cy); c.quadraticCurveTo(0, cy - 9 - gonfio, 70, cy); c.quadraticCurveTo(84, cy, 86, cy + 10); c.lineTo(87, -4); c.closePath(); c.fillStyle = cop; c.fill();
+  c.save(); c.clip(); for (let j = 0; j < 4; j++) for (let i = -3; i <= 3; i++) tondo(c, i * 28 + (j % 2) * 14, cy + 30 + j * 21, 4, '#ffffff4a'); c.beginPath(); c.moveTo(-90, cy + 6); c.quadraticCurveTo(0, cy - 3 - gonfio, 90, cy + 6); c.lineWidth = 13; c.strokeStyle = '#fff6e8'; c.stroke(); c.restore();
+  rr(c, -90, -24, 180, 24, 10, tes); rr(c, -86, -4, 14, 12, 4, tes); rr(c, 72, -4, 14, 12, 4, tes);
+  // comodino e lampada
+  rr(c, -140, -50, 46, 50, 6, '#a56f4a'); rr(c, -145, -56, 56, 9, 4, '#c08a5e'); rr(c, -133, -38, 32, 16, 4, '#c08a5e'); tondo(c, -117, -30, 3, '#f1d3a8'); rr(c, -120, -86, 6, 30, 2, '#f1e3cf'); ovale(c, -117, -57, 13, 4, '#f1e3cf');
+  forma(c, 'M-129-116H-105L-94-84H-140Z', tintaLuce(s.luce));
+  // peluche
+  const ondeggia = s.va || dito && dito.s === s && dito.cosa === 'peluche' ? 0 : sin(t * 1.4) * .05 * mosso; if (!s.peluche && !s.va) ovale(c, s.px, 0, 20, 4, '#0000001f');
+  c.save(); c.translate(s.px + gi * 5, s.py + (s.peluche ? resp : 0)); c.rotate(ondeggia + (s.va ? .18 : 0)); PELUCHE[pel](c); c.restore();
+  if (s.peluche) { c.save(); c.translate(24 + gi * 5, -78 + resp); c.rotate(-1.15); ovale(c, 0, 13, 8, 17, corpo); c.restore(); }
+  // luce calda e buio
+  const ombra = .14 * buio + (1 - s.luce) * (.78 + buio * .08); if (ombra > .005) { c.globalCompositeOperation = 'multiply'; c.fillStyle = tinta([255, 255, 255], [84, 95, 168], ombra); c.fillRect(-rw / 2, alto, rw, rh + 4); c.globalCompositeOperation = 'source-over'; }
+  if (s.luce > .01) { const l = c.createRadialGradient(-117, -96, 6, -117, -96, 190); l.addColorStop(0, `rgba(255,232,160,${.6 * s.luce})`); l.addColorStop(.35, `rgba(255,222,150,${.2 * s.luce})`); l.addColorStop(1, 'rgba(255,222,150,0)'); c.fillStyle = l; c.fillRect(-rw / 2, alto, rw, rh); }
+  if (s.luce < 1) { c.globalAlpha = (1 - s.luce) * .55; tondo(c, 124, -164, 8, '#f6ecc0'); for (const [a, b] of [[97, -168], [104, -146], [128, -138], [94, -134]]) tondo(c, a, b, 1.7, '#dfe6ff'); c.globalAlpha = 1; }
+  c.textAlign = 'center'; for (const z of zeta) if (z.s === s) { const u = z.t / 4; c.globalAlpha = sin(u * Math.PI) * .8; c.fillStyle = '#dfe6ff'; c.font = `800 ${13 + u * 13}px "Baloo 2","Arial Rounded MT Bold",system-ui,sans-serif`; c.fillText('z', 44 + u * 26 + sin(u * 5) * 5 * mosso, -150 - u * 30); } c.globalAlpha = 1;
+  if (modo === 'stanza' && s === attiva && !s.st && !dito && fermo > AIUTO) aiuta(c, s);
+  c.restore();
+}
+const tintaLuce = l => tinta([176, 160, 190], [255, 226, 140], l);
+function manina(c, x, y, k, a) { c.save(); c.globalAlpha = a; c.translate(x, y); c.scale(k, k); Base.mano(c, 0, 0); c.restore(); }
+function aiuta(c, s) { // mostra il prossimo gesto, piano
+  const f = fermo - AIUTO, u = f % 3.4 / 3.4, a = sin(u * Math.PI) ** .5 * lim(f * 2), m = Base.calmo ? .5 : dolce(lim((u - .15) / .6));
+  if (s.vuole < 1) manina(c, 10, mix(mix(-54, -92, s.coperta), -92, m) + 4, .5, a); else if (!s.peluche && !s.va) manina(c, mix(112, 45, m), mix(-26, -80, m), .5, a); else if (s.accesa) manina(c, -114, -92 + sin(T * 2.4) * 4 * mosso, .5, a);
+}
+
+/* ===== Fuori: cielo, luna, casetta ===== */
+let lista = [], lw = 0;
+function stelle() { if (lw !== Base.w) { lw = Base.w; lista = Array.from({ length: Base.w * Base.h / 12000 | 0 }, (_, i) => ({ i, x: rnd(i + 3) * Base.w, y: rnd(i + 90) * Base.h * .62, r: 1.6 + rnd(i + 40) * 2.6 })); } return lista; }
+function cielo(c) {
+  const w = Base.w, h = Base.h, n = Math.max(buio * .8, fin), g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, tinta([62, 84, 158], [18, 25, 62], n)); g.addColorStop(1, tinta([150, 134, 190], [48, 62, 122], n)); c.fillStyle = g; c.fillRect(0, 0, w, h);
+  const vis = .35 + n * .6; for (const s of stelle()) { const b = brilli.find(q => q.i === s.i), q = b ? sin(b.t / 2.5 * Math.PI) : 0; c.globalAlpha = lim(vis * (.75 + .25 * sin(T * .7 + s.i * 2) * mosso) + q); if (s.r > 3.4 || q) stella(c, s.x, s.y, s.r * 1.9 + q * 9, '#fbf1c4', .2); else tondo(c, s.x, s.y, s.r, '#e8edff'); } c.globalAlpha = 1;
+  const k = dolce(fin), x = mix(w - 66, w / 2, k), y = mix(60, 112, k), r = mix(34, 68, k), a = c.createRadialGradient(x, y, r * .8, x, y, r * 2.6); a.addColorStop(0, 'rgba(250,240,200,.3)'); a.addColorStop(1, 'rgba(250,240,200,0)'); c.fillStyle = a; c.fillRect(x - r * 3, y - r * 3, r * 6, r * 6);
+  c.save(); c.translate(x, y); c.rotate(sin(T * .5) * .04 * mosso); c.scale(r / 50, r / 50); tondo(c, 0, 0, 50, '#f8efc6'); for (const [u, v, p] of [[-26, -24, 7], [28, -28, 5], [30, 24, 6], [-6, -36, 4]]) tondo(c, u, v, p, '#ebdfa9'); linea(c, 'M-24-2q8 8 16 0M8-2q8 8 16 0', '#6a5f8a', 4); linea(c, 'M-9 18q9 8 18 0', '#6a5f8a', 4); for (const q of [-1, 1]) tondo(c, q * 28, 14, 6, '#f5c9b0'); c.restore();
+}
+function albero(c, x, y, k, f) { rr(c, x - 8 * k, y - 60 * k, 16 * k, 64 * k, 4, '#4c3f63'); tondo(c, x, y - 100 * k, 46 * k, f); tondo(c, x - 30 * k, y - 72 * k, 32 * k, f); tondo(c, x + 30 * k, y - 72 * k, 32 * k, f); }
+function casetta(c) {
+  const { x, y, w, h, tetto } = casa, n = Math.max(buio * .7, fin), W = Base.w, base = y + h, prato = tinta([92, 134, 122], [38, 58, 92], n), chioma = tinta([82, 122, 120], [34, 52, 88], n);
+  ovale(c, W * .1, base + 130, W * .7, 150, chioma); ovale(c, W * .9, base + 130, W * .7, 158, chioma); if (x > 150) { albero(c, x * .5, base + 6, 1.25, chioma); albero(c, W - x * .45, base + 6, 1, chioma); }
+  c.fillStyle = prato; c.fillRect(-W, base + 2, W * 3, 900);
+  const mu = tinta([245, 226, 204], [128, 132, 176], n), te = tinta([176, 92, 92], [82, 66, 116], n), te2 = tinta([196, 112, 106], [98, 80, 132], n);
+  rr(c, x + w * .74, y - tetto * 1.08, 34, tetto * .7, 4, mu); rr(c, x + w * .74 - 5, y - tetto * 1.1, 44, 12, 4, te); // comignolo
+  forma(c, `M${x - 26} ${y + 4}L${x + w * .16} ${y - tetto * .86}Q${x + w * .19} ${y - tetto * .94} ${x + w * .25} ${y - tetto * .94}H${x + w * .75}Q${x + w * .81} ${y - tetto * .94} ${x + w * .84} ${y - tetto * .86}L${x + w + 26} ${y + 4}Z`, te);
+  c.save(); c.clip(new Path2D(`M${x - 26} ${y + 4}L${x + w * .17} ${y - tetto * .92}H${x + w * .83}L${x + w + 26} ${y + 4}Z`)); for (let j = 0; j < 4; j++) for (let i = -1; i < w / 46 + 1; i++) { c.lineWidth = 4; c.strokeStyle = te2; c.beginPath(); c.arc(x + i * 46 + (j % 2) * 23, y - tetto * .82 + j * tetto * .24, 21, .2, Math.PI - .2); c.stroke(); } c.restore();
+  tondo(c, x + w / 2, y - tetto * .44, tetto * .25, mu); tondo(c, x + w / 2, y - tetto * .44, tetto * .19, tinta([255, 224, 150], [70, 82, 140], Math.max(fin, lim(buio * 6 - 5)))); linea(c, `M${x + w / 2} ${y - tetto * .62}v${tetto * .36}M${x + w / 2 - tetto * .18} ${y - tetto * .44}h${tetto * .36}`, mu, 4);
+  rr(c, x - 11, y - 6, w + 22, h + 13, 8, mu);
+  const [a, b] = nelMondo([0, 0]), [d, e] = nelMondo([Base.w, Base.h]); for (const s of stanze) { const [u, v] = angolo(s.i); if (u < d && u + casa.rw > a && v < e && v + casa.rh > b) stanza(c, s); }
+  for (let i = 1; i < casa.col; i++) rr(c, x + i * casa.rw - 5, y, 10, h, 0, mu); for (let i = 1; i < casa.rig; i++) rr(c, x, y + i * casa.rh - 5, w, 10, 0, mu); c.lineWidth = 8; c.strokeStyle = mu; c.strokeRect(x, y, w, h);
+}
+function disegna(c) {
+  const w = Base.w, h = Base.h; cielo(c); c.save(); c.translate(w / 2, h / 2); c.scale(cam.z, cam.z); c.translate(-cam.x, -cam.y); casetta(c); c.restore();
+  if (modo === 'casa' && !da && fatti < 6 && fermo > (primo ? 1.8 : AIUTO)) { const s = stanze.find(q => !q.dorme), [x, y] = posto(s.i); manina(c, x + 10, y - 62 * casa.k + sin(T * 2.4) * 6 * mosso, .8, lim((fermo - (primo ? 1.8 : AIUTO)) * 1.5)); }
+  if (fin > .6) { c.globalAlpha = lim((fin - .6) * 2.5) * .9; c.fillStyle = '#f3ecd0'; c.textAlign = 'center'; const t = Base.pilota ? `Buonanotte, ${Base.pilota}` : 'Buonanotte'; let f = 50; c.font = `800 ${f}px "Baloo 2","Arial Rounded MT Bold",system-ui,sans-serif`; const l = c.measureText(t).width; if (l > w - 40) { f *= (w - 40) / l; c.font = `800 ${f}px "Baloo 2","Arial Rounded MT Bold",system-ui,sans-serif`; } c.fillText(t, w / 2, 250); c.globalAlpha = 1; }
+}
+
+Base.avvia({ titolo: 'Buonanotte a Tutti', passo, disegna, misura() { misura(); lw = 0; } });
+nuova(); Base.canvas.addEventListener('pointerdown', tocca);
+</script>
+</body>
+</html>

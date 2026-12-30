@@ -10,11 +10,12 @@
 <script src="../../shell/plugin.js"></script>
 <script src="../../shell/base.js"></script>
 <script src="../../shell/animali.js"></script>
+<script src="../../shell/banda.js"></script>
 <script>
 /* Un cliente chiede una pizza: si spalma il pomodoro, si sparge la mozzarella, si aggiungono gli ingredienti, si inforna e si serve. */
 
 /* ===== Cose facili da cambiare ===== */
-const RICHIESTE = [1, 2, 2, 3];  // quanti ingredienti chiede ogni cliente (e quanti clienti ci sono)
+const RICHIESTE = [1, 1, 2, 3];  // quanti ingredienti (al massimo) chiede ogni cliente, e quanti clienti ci sono: ognuno vuole la sua pizza preferita
 const COTTURA = 3.2;             // secondi nel forno
 const COPERTA = .8;              // quanta pizza va coperta di pomodoro e mozzarella (1 = tutta)
 const AIUTO = 4;                 // secondi prima che si illumini quello che serve
@@ -44,10 +45,13 @@ const NORMALI = ['salame', 'fungo', 'oliva', 'basilico', 'peperone'], BUFFI = ['
 /* ===== Clienti: occhi e bocca sono le posizioni nel disegno 100x100 di shell/animali.js ===== */
 const CLIENTI = {
   gatto: { o: [36, 48, 5.5], b: 70, f: '#f59a3c' }, cane: { o: [37, 47, 5.5], b: 74, f: '#c98b55' }, coniglio: { o: [38, 57, 5.5], b: 75, f: '#f4f0f7' }, maiale: { o: [33, 46, 5.5], b: 79, f: '#ffabbd' }, rana: { o: [31, 29, 7], b: 68, f: '#58b947' },
-  leone: { o: [39, 49, 5.5], b: 70, f: '#f7b844' }, panda: { o: [37, 49, 5], b: 71, f: '#3a3350' }, mucca: { o: [37, 46, 5.5], b: 78, f: '#f7f3f5' }, pinguino: { o: [37, 48, 5.5], b: 66, f: '#36466e' },
+  leone: { o: [39, 49, 5.5], b: 70, f: '#f7b844' }, panda: { o: [37, 49, 5], b: 71, f: '#2b2440' }, elefante: { o: [38, 42, 5.5], b: 62, x: 37, f: '#a3b1d6' }, pulcino: { o: [36, 50, 5.5], b: 65, f: '#ffd84d' }, orso: { o: [33.5, 50, 5.5], b: 73, f: '#a9714b' }, foca: { o: [36, 47, 6.5], b: 75, f: '#7f93b8' },
 };
 const FOTO = {};
-for (const n in CLIENTI) { FOTO[n] = new Image(); FOTO[n].src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="500" height="500" viewBox="0 0 100 100">${ANIMALI[n][1]}</svg>`); }
+for (const n in CLIENTI) { FOTO[n] = new Image(); FOTO[n].src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="500" height="500" viewBox="0 0 100 100">${BANDA.muso(n)}</svg>`); }
+
+const FIOCCO = BANDA.foto(BANDA.figura('pinguino'), 500); // il cuoco
+const cuoco = (c, x, y, l) => { if (FIOCCO.complete) c.drawImage(FIOCCO, x - l / 2, y - l * 1.35, l, l * 1.35); };
 
 /* ===== Stato ===== */
 const tela = () => { const t = document.createElement('canvas'); t.width = t.height = 480; const g = t.getContext('2d'); g.setTransform(2.4, 0, 0, 2.4, 240, 240); return { t, g }; }; // da -100 a 100, come la pizza
@@ -57,10 +61,10 @@ let T = 0, modo = 'arriva', mt = 0, fermo = 0, turno = 0, chi = 'gatto', fila = 
 const vai = m => { modo = m; mt = fermo = 0; };
 const ha = n => pezzi.some(p => p.n === n), pronta = () => voglie.every(ha), manca = () => voglie.find(n => !ha(n));
 function nuovoCliente() {
-  chi = fila[turno]; const n = RICHIESTE[turno], buffo = turno % 2 === 1 || n > 2, a = mescola(NORMALI), b = mescola(BUFFI); voglie = mescola(buffo ? [b[0], ...a.slice(0, n - 1)] : a.slice(0, n));
+  chi = fila[turno]; voglie = [...BANDA.chi[chi].ingredienti];
   for (const s of [SUGO, CRUDA, FUSA]) s.g.clearRect(-100, -100, 200, 200); coperti = new Set(); pezzi = []; riempi = cotta = morsi = 0; dito = null; strano = false; gocce = []; vai('arriva'); nota(392, .14, .3); nota(523, .2, .44);
 }
-function daCapo() { turno = 0; finito = false; fila = mescola(Object.keys(CLIENTI)).slice(0, RICHIESTE.length); Base.passi(0, RICHIESTE.length); nuovoCliente(); }
+function daCapo() { turno = 0; finito = false; fila = []; for (const n of RICHIESTE) { const a = mescola(Object.keys(CLIENTI)).filter(k => !fila.includes(k)), q = k => BANDA.chi[k].ingredienti.length; fila.push(a.find(k => n < 2 ? q(k) < 2 : n > 2 ? q(k) > 1 : q(k) === n)); } Base.passi(0, RICHIESTE.length); nuovoCliente(); }
 
 /* ===== Gesti sulla pizza ===== */
 function spargi(x, y) { // una manciata di mozzarella: cruda e, sotto, la stessa già fusa per quando si cuoce
@@ -133,15 +137,16 @@ function pizza(c, luce) { // centro in 0,0 e raggio 100
 function pala(c, R) { rett(c, -R * .13, R * .9, R * .26, R * 2, R * .1, '#b97a44'); tondo(c, 0, R * .06, R * 1.1, '#00000022'); tondo(c, 0, 0, R * 1.09, '#d9a066'); tondo(c, 0, 0, R * 1.04, '#e6b57e'); }
 const REST = { bocca: 0, occhi: 0 };
 function cliente(c, n, { bocca, occhi, giu = 0 } = REST) { // origine in basso al centro, alto circa 250
-  const { o: [ox, oy, r], b, f } = CLIENTI[n]; rett(c, -72, -92, 144, 130, 58, f); for (const s of [-1, 1]) ovale(c, s * 74, -34, 19, 42, f, s * -.25);
+  const { o: [ox, oy, r], b, f, x: bx = 50 } = CLIENTI[n]; rett(c, -72, -92, 144, 130, 58, f); for (const s of [-1, 1]) ovale(c, s * 74, -34, 19, 42, f, s * -.25);
   c.save(); c.beginPath(); c.moveTo(-44, -90); c.lineTo(44, -90); c.quadraticCurveTo(50, -26, 0, -12); c.quadraticCurveTo(-50, -26, -44, -90); c.clip(); c.fillStyle = '#fff'; c.fillRect(-60, -100, 120, 100); c.fillStyle = '#e8503c'; for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) if ((i + j) % 2) c.fillRect(-60 + i * 20, -100 + j * 18, 20, 18); c.restore();
   c.save(); c.translate(0, -150 + giu); c.rotate(occhi ? sin(T * 13) * .07 * mosso : 0); c.scale(1.9, 1.9); c.translate(-50, -50); if (FOTO[n].complete) c.drawImage(FOTO[n], 0, 0, 100, 100);
   if (occhi) for (const s of [-1, 1]) { const x = 50 + s * (50 - ox), g = T * 9 * mosso * s; tondo(c, x, oy, r * 2.1, '#fff'); c.strokeStyle = INK; c.lineWidth = 1.2; c.beginPath(); c.arc(x, oy, r * 2.1, 0, TAU); c.stroke(); tondo(c, x + Math.cos(g) * r * .8, oy + sin(g) * r * .8, r * .8, INK); }
-  if (occhi) { rett(c, 45, b - 2, 11, 13, 5.500, '#ff6f8f'); linea(c, `M50.500 ${b}v7`, '#d9486a', 1.400); } else if (bocca) { ovale(c, 50, b, 9 + bocca * 2, 1.500 + bocca * 7, '#5a1238'); ovale(c, 50, b + bocca * 4, 6, bocca * 3, '#ff7a94'); } c.restore();
+  if (occhi) { rett(c, 45, b - 2, 11, 13, 5.500, '#ff6f8f'); linea(c, `M50.500 ${b}v7`, '#d9486a', 1.400); } else if (bocca) { ovale(c, bx, b, 9 + bocca * 2, 1.500 + bocca * 7, '#5a1238'); ovale(c, bx, b + bocca * 4, 6, bocca * 3, '#ff7a94'); } c.restore();
 }
 function fumetto(c, z) {
   const n = voglie.length, l = 74, W = Math.max(150, n * l + 34), k = z.nk * Math.min(1, 262 / W * (z.col ? 1.1 : 1.05)); c.save(); c.translate(z.nx, z.ny); c.scale(k, k); if (z.col) { tondo(c, -W / 2 - 12, 32, 11, '#fff'); tondo(c, -W / 2 - 30, 46, 6, '#fff'); } else { tondo(c, 26, 66, 11, '#fff'); tondo(c, 20, 86, 6, '#fff'); }
   rett(c, -W / 2, -54, W, 112, 44, '#00000018'); rett(c, -W / 2, -58, W, 112, 44, '#fff');
+  if (!n) { tondo(c, 0, -2, 40, '#d99a4e'); tondo(c, 0, -2, 33, '#e8433a'); tondo(c, 0, -2, 30, '#fff0b8'); for (let i = 0; i < 9; i++) posa(c, rnd(i + 2) * 40 - 20, rnd(i + 40) * 40 - 22, .8, i, c => rett(c, -8, -3, 17, 5, 2, '#fffef4')); } // Briciola: solo mozzarella
   voglie.forEach((v, i) => { const x = (i - (n - 1) / 2) * l, si = ha(v), q = !si && modo === 'ingredienti' ? 1 + sin(T * 5 + i) * .07 * mosso : 1; tondo(c, x, -2, 33, si ? '#c9f0b8' : '#fff0cf'); posa(c, x, -2, .92 * q, 0, COSE[v]); if (si) { tondo(c, x + 24, 22, 13, '#38a852'); linea(c, `M${x + 18} 22l5 5 8-10`, '#fff', 4); } }); c.restore();
 }
 function sala(c) { // muro di mattoni e tovaglia a quadri
@@ -166,7 +171,7 @@ function forno(c) { // tutta la scena è il forno: la pizza entra, cuoce ed esce
   const w = Base.w, h = Base.h, k = Math.min(w / 640, (h - Base.alto) / 560), x = w / 2, y = h / 2 + 235 * k + (h > w ? 0 : 14), dentro = dolce(lim(mt / .8)), esce = dolce(lim((mt - .8 - COTTURA) / .9)), p = dentro * (1 - esce); sala(c); 
   posa(c, x, y, k, 0, c => { rett(c, 90, -520, 80, 160, 8, '#a8452a'); rett(c, 80, -534, 100, 28, 8, '#8a3822'); for (let i = 0; i < 3; i++) { const u = (T * .35 + i / 3) % 1; c.globalAlpha = (1 - u) * .7; tondo(c, 130 + sin(u * 5 + i) * 12, -540 - u * 90, 14 + u * 22, '#fff'); } c.globalAlpha = 1;
     forma(c, 'M-290 0V-190Q-290-440 0-440T290-190V0Z', '#d0633a'); for (let r = 0; r < 9; r++) for (let i = 0; i < 9; i++) { const q = -270 + i * 66 + (r % 2) * 33, s = -44 - r * 46; if (Math.hypot(q / 270, (s + 170) / 245) < .93 || s > -190 && Math.abs(q) < 240) rett(c, q - 28, s, 56, 36, 7, (i + r) % 3 ? '#dd774c' : '#c25630'); }
-    forma(c, 'M-218 0V-130Q-218-330 0-330T218-130V0Z', '#f1c79c'); forma(c, 'M-190 0V-128Q-190-300 0-300T190-128V0Z', '#3a1512'); ovale(c, 0, -60, 170, 92, `rgba(255,120,30,${.35 + sin(T * 9) * .08 * mosso})`); for (let i = 0; i < 6; i++) fiamma(c, -140 + i * 56, -62 + Math.abs(i - 2.5) * 6, 1 + rnd(i) * .5, i); ovale(c, 0, -22, 182, 44, '#7a3a24'); }); c.fillStyle = '#a8552f'; c.fillRect(0, y - 6, w, h); c.fillStyle = '#c4693c'; c.fillRect(0, y - 6, w, 14);
+    forma(c, 'M-218 0V-130Q-218-330 0-330T218-130V0Z', '#f1c79c'); forma(c, 'M-190 0V-128Q-190-300 0-300T190-128V0Z', '#3a1512'); ovale(c, 0, -60, 170, 92, `rgba(255,120,30,${.35 + sin(T * 9) * .08 * mosso})`); for (let i = 0; i < 6; i++) fiamma(c, -140 + i * 56, -62 + Math.abs(i - 2.5) * 6, 1 + rnd(i) * .5, i); ovale(c, 0, -22, 182, 44, '#7a3a24'); }); c.fillStyle = '#a8552f'; c.fillRect(0, y - 6, w, h); c.fillStyle = '#c4693c'; c.fillRect(0, y - 6, w, 14); cuoco(c, Math.max(85 * k, x - 335 * k), y + 26 * k - Math.abs(sin(T * 5)) * 7 * k * mosso, 165 * k);
   const R = mix(Math.min(w, h) * .4, 150 * k, p), py = mix(h * .56, y - 42 * k, p); c.save(); c.translate(x, py); c.scale(R / 100, R / 100 * mix(1, .36, p)); tondo(c, 0, 6, 104, '#00000033'); pizza(c); c.restore();
   if (p > .95) for (let i = 0; i < 6; i++) { const u = (T * .8 + rnd(i)) % 1; c.globalAlpha = 1 - u; tondo(c, x + (rnd(i + 5) - .5) * 230 * k, py - u * 60 * k, 5 * k * (1 - u * .4), '#ffe9a0'); } c.globalAlpha = 1;
 }
@@ -180,7 +185,7 @@ function mangia(c) {
   if (fine) for (let i = 0; i < 6; i++) { const v = lim((mt - i0 - MORSI.length * OGNI) * .8 - i * .1); if (!v) continue; c.globalAlpha = 1 - v; posa(c, x + (i % 2 ? 1 : -1) * (130 + i * 11) * k, y - 130 * k - v * 170 * k, .6 * k, 0, c => forma(c, CUORE, '#ff4f79')); } c.globalAlpha = 1;
 }
 function festa(c) {
-  const w = Base.w, h = Base.h, col = h > w * .95, y = h * (col ? .8 : .86), k = col ? w / 520 : Math.min(w / 900, h / 560), posti = col ? [[-.5, -230], [.5, -230], [-.5, 0], [.5, 0]] : (w > h * 2 ? [-1.8, -.95, .95, 1.8] : [-1.5, -.5, .5, 1.5]).map(a => [a, 0]); sala(c); // sul telefono basso si lascia posto al pulsante
+  const w = Base.w, h = Base.h, col = h > w * .95, y = h * (col ? .8 : .86), k = col ? w / 520 : Math.min(w / 900, h / 560), posti = col ? [[-.5, -230], [.5, -230], [-.5, 0], [.5, 0]] : (w > h * 2 ? [-1.8, -.95, .95, 1.8] : [-1.5, -.5, .5, 1.5]).map(a => [a, 0]); sala(c); cuoco(c, w / 2, y - (col ? 300 : 95) * k - Math.abs(sin(T * 6 + 4)) * 16 * mosso, 175 * k); // sul telefono basso si lascia posto al pulsante
   posti.forEach(([a, b], i) => { c.save(); c.translate(w / 2 + a * 210 * k, y + b * k * .95 - Math.abs(sin(T * 6 + i)) * 24 * mosso); c.scale(k * .95, k * .95); cliente(c, fila[i], { bocca: .5, occhi: 0 }); c.restore(); }); tovaglia(c, -30, y - 12, w + 60, h);
 }
 function disegna(c) {

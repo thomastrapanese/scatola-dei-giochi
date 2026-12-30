@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Dottor Orsetto</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&display=swap">
+</head>
+<body>
+<script src="../../shell/plugin.js"></script>
+<script src="../../shell/base.js"></script>
+<script src="../../shell/animali.js"></script>
+<script src="../../shell/banda.js"></script>
+<script>
+/* Bruno, il dottore della Banda (BANDA.chi.orso), visita quattro animali: si ascolta il cuore, si cura ogni malanno con lo strumento giusto e alla fine si dà un bacino. */
+
+/* ===== Cose facili da cambiare ===== */
+const PAZIENTI = [1, 2, 2, 3];   // quanti malanni ha ogni paziente (e quanti pazienti ci sono)
+const AIUTO = 4;                 // secondi prima che si illumini lo strumento giusto (la manina arriva al doppio)
+const VICINO = 150;              // quanto si può sbagliare mira trascinando
+const CEROTTI = ['#ff6b6b', '#ffc93c', '#5cc46b', '#4aa8f0', '#b884f0'];
+const DURATE = { stetoscopio: 2.8, cerotto: 1.3, termometro: 3.6, sciroppo: 2.1, pinzetta: 1.8, borsa: 2.1, paraorecchie: 1.6, bacino: 1.4 };
+// malanno: [strumento che lo cura]
+const CURE = { graffio: 'cerotto', febbre: 'termometro', tosse: 'sciroppo', spina: 'pinzetta', pancia: 'borsa', orecchio: 'paraorecchie' };
+// corpo degli animali: [pelo, pancia, zampe]
+const CORPI = {
+  gatto: ['#f59a3c', '#fff1de', '#f59a3c'], cane: ['#c98b55', '#fff1de', '#c98b55'], coniglio: ['#fff', '#ffe3ea', '#fff'], maiale: ['#ffabbd', '#ffd0da', '#ffabbd'],
+  rana: ['#58b947', '#bfe89a', '#58b947'], leone: ['#f7b844', '#fff1de', '#f7b844'], elefante: ['#a3b1d6', '#cdd6ee', '#a3b1d6'], panda: ['#2b2440', '#fff', '#2b2440'],
+  pulcino: ['#ffd84d', '#fff0b0', '#f7c02e'], mucca: ['#fff', '#ffd9e2', '#fff'], pinguino: ['#36466e', '#fff', '#36466e'], volpe: ['#e8602c', '#fff1de', '#e8602c'],
+};
+
+const { tondo, ovale, forma, linea, nota } = Base, INK = '#22304a', TAU = Math.PI * 2, sin = Math.sin, mosso = Base.calmo ? 0 : 1;
+const lim = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), dolce = t => t * t * (3 - 2 * t), mix = (a, b, t) => a + (b - a) * t;
+const rett = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
+const posa = (c, x, y, k, a, f) => { c.save(); c.translate(x, y); c.rotate(a); c.scale(k, k); f(c); c.restore(); };
+const mescola = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const CUORE = 'M0 40C-60 0-42-40-18-36Q-4-33 0-18Q4-33 18-36C42-40 60 0 0 40Z', STELLA = 'M0-20 6-6 20 0 6 6 0 20-6 6-20 0-6-6Z';
+const TESTE = {}; for (const n in CORPI) { const i = new Image(); i.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 100 100">${BANDA.muso(n)}</svg>`); TESTE[n] = i; }
+
+/* ===== Strumenti: ognuno sta in un quadrato 100x100 con il centro in 0,0; "punta" è il punto che tocca il paziente ===== */
+let colore = 0;
+function cerotto(c, f) { rett(c, -40, -15, 80, 30, 15, f); rett(c, -14, -15, 28, 30, 4, '#fff8'); for (const x of [-6, 6]) for (const y of [-6, 6]) tondo(c, x, y, 2, '#fff'); forma(c, 'M-28 5q-7-6-3-9 3-1 3 2 1-3 4-2 3 3-4 9zM28 5q-7-6-3-9 3-1 3 2 1-3 4-2 3 3-4 9z', '#fff'); }
+const STRUMENTI = {
+  stetoscopio: { punta: [0, 30], sfondo: '#d9ecff', disegna(c) { linea(c, 'M-26-42q-6 34 26 36 32-2 26-36M0-6V20', '#3b6fd4', 8); tondo(c, -26, -42, 6, INK); tondo(c, 26, -42, 6, INK); tondo(c, 0, 30, 17, '#93a4bd'); tondo(c, 0, 30, 11, '#eef3fa'); } },
+  cerotto: { punta: [0, 0], sfondo: '#ffe3dc', disegna(c) { c.save(); c.rotate(-.5); c.scale(1.05, 1.05); cerotto(c, CEROTTI[colore]); c.restore(); } },
+  termometro: { punta: [0, 34], sfondo: '#ffe9c7', disegna(c, p = .6) { c.save(); c.rotate(.0); rett(c, -13, -46, 26, 76, 13, '#fff'); linea(c, 'M-13 20V-33a13 13 0 0 1 26 0V20', '#93a4bd', 4); tondo(c, 0, 30, 20, '#93a4bd'); const f = p > .55 ? '#ff5a5f' : p > .35 ? '#ffb02e' : '#4cbf6b'; tondo(c, 0, 30, 15, f); rett(c, -5, 24 - 58 * p, 10, 58 * p + 4, 5, f); linea(c, 'M7-26h6M7-14h6M7-2h6', '#93a4bd', 3); c.restore(); } },
+  sciroppo: { punta: [-34, 22], sfondo: '#f3dcff', disegna(c, solo) { rett(c, -4, -24, 44, 64, 12, '#a45ad0'); rett(c, 5, -42, 26, 20, 6, '#fff'); rett(c, 5, -42, 26, 8, 4, '#d9c6ea'); rett(c, 1, -6, 34, 30, 7, '#fff'); forma(c, 'M18 19q-14-10-8-17 5-3 8 3 3-6 8-3 6 7-8 17z', '#ff6b8b'); if (!solo) cucchiaio(c, -34, 22, .7); } },
+  pinzetta: { punta: [0, 42], sfondo: '#d8f3e4', disegna(c, p = 1) { linea(c, `M0-42Q${-20 * p} 0 ${-2 - 5 * p} 40`, '#5f7390', 9); linea(c, `M0-42Q${20 * p} 0 ${2 + 5 * p} 40`, '#8196b3', 9); tondo(c, 0, -42, 8, '#ff7a3d'); } },
+  borsa: { punta: [0, 6], sfondo: '#ffd9e2', disegna(c) { rett(c, -11, -46, 22, 22, 6, '#c93a55'); rett(c, -16, -48, 32, 9, 4, '#8c2438'); rett(c, -36, -28, 72, 72, 24, '#ef5b74'); linea(c, 'M-22-12v40M22-12v40', '#ff93a5', 4); posa(c, 0, 9, .5, 0, c => forma(c, CUORE, '#fff')); } },
+  paraorecchie: { punta: [0, 12], sfondo: '#e2f5c9', disegna(c) { linea(c, 'M-34 10C-36-50 36-50 34 10', '#ff9f43', 8); for (const x of [-34, 34]) pelo(c, x, 14, 1); } },
+  bacino: { punta: [0, 0], sfondo: '#ffd0dd', disegna(c) { posa(c, 0, 2, 1.02, 0, c => forma(c, CUORE, '#ff5a7f')); linea(c, 'M-24-18q3-8 11-8', '#ffb0c2', 6); linea(c, 'M-12 0q12 13 24 0M-13-9v.1M13-9v.1', '#fff', 5); } },
+}, NOMI = Object.keys(STRUMENTI);
+function cucchiaio(c, x, y, k, pieno = 1) { posa(c, x, y, k, 0, c => { linea(c, 'M10-8 34-52', '#8196b3', 8); ovale(c, 0, 0, 20, 14, '#8196b3', -.3); ovale(c, 0, -2, 15, 9, pieno ? '#c77df0' : '#dfe7f2', -.3); }); }
+function pelo(c, x, y, k) { posa(c, x, y, k, 0, c => { for (let i = 0; i < 9; i++) tondo(c, Math.cos(i * TAU / 9) * 11, sin(i * TAU / 9) * 11, 7, '#ff8fb3'); tondo(c, 0, 0, 12, '#ffb3cc'); }); }
+
+/* ===== Stato ===== */
+let T = 0, stato = 'entra', ts = 0, fermo = 0, servite = 0, malati = [], mal = null, scelta = false, uso = null, coda = null, presa = null, ride = 0, coccole = 0, scintille = [], suggerito = '', primaVolta = true, ultimi = [], tosseT = 2;
+let L = null; // misure: vassoio, paziente, orsetto
+const vai = s => { stato = s; ts = 0; fermo = 0; };
+
+/* ===== Pazienti ===== */
+function nuoviMalati() {
+  const chi = mescola(Object.keys(CORPI).filter(n => !ultimi.includes(n))).slice(0, PAZIENTI.length); ultimi = chi;
+  let mazzo = [];
+  malati = chi.map((nome, k) => {
+    const suoi = [];
+    while (suoi.length < PAZIENTI[k]) { if (!mazzo.length) mazzo = mescola(Object.keys(CURE)); let i = mazzo.findIndex(m => !suoi.includes(m)); if (i < 0) { mazzo = mescola(Object.keys(CURE)); i = mazzo.findIndex(m => !suoi.includes(m)); } suoi.push(mazzo.splice(i, 1)[0]); }
+    return { nome, suoi, fatti: [], cuore: false, lato: Math.random() < .5 ? -1 : 1, cer: 0 };
+  });
+  servite = 0; mal = malati[0]; Base.passi(0, PAZIENTI.length); vai('entra');
+}
+const resta = m => mal.suoi.includes(m) && !mal.fatti.includes(m);
+const guarito = () => mal.cuore && mal.fatti.length === mal.suoi.length;
+const malannoDi = s => Object.keys(CURE).find(m => CURE[m] === s);
+const serve = s => s === 'stetoscopio' ? !mal.cuore : s === 'bacino' ? guarito() : resta(malannoDi(s));
+const prossimo = () => suggerito && serve(suggerito) ? suggerito : (suggerito = NOMI.find(serve));
+// dove va usato ogni strumento, nello spazio del paziente (0,0 = dove è seduto)
+const punto = s => ({ stetoscopio: [-16, -122], cerotto: [mal.lato * 88, -74], termometro: [0, -250], sciroppo: [0, -184], pinzetta: [-mal.lato * 50, -10], borsa: [0, -66], paraorecchie: [0, -222], bacino: [54, -196] })[s];
+const nelMondo = ([x, y]) => [L.px + x * L.k, L.py + y * L.k];
+
+/* ===== Misure ===== */
+function misura() {
+  const w = Base.w, h = Base.h, steso = w > h * 1.05; let v, area, py, k;
+  if (steso) { const cel = (h - 32) / 4; v = { x: w - cel * 2 - 24, y: 8, w: cel * 2 + 16, h: h - 16, cel, col: 2 }; area = v.x; py = h - 112; k = Math.min(1.5, (py - 6) / 335, area * .3 / 120); }
+  else { const cel = Math.min(150, (w - 32) / 4); v = { w: cel * 4 + 16, h: cel * 2 + 16, cel, col: 4 }; v.x = (w - v.w) / 2; v.y = h - v.h - 8; area = w; py = v.y - 104; k = Math.min(1.6, (py - Base.alto - 6) / 325); }
+  const d = Math.min(area * .4, 215 * k), px = steso ? area / 2 + d * .5 : area * .6;
+  L = { steso, v, area, px, py, k, ox: px - d, oy: py + 74, sc: { x: lim(area / 2, 245, area - 245), y: steso ? h - 54 : v.y - 54 } };
+}
+const cella = i => { const { v } = L; return [v.x + 8 + v.cel * (i % v.col + .5), v.y + 8 + v.cel * ((i / v.col | 0) + .5)]; };
+const posCerotto = i => [L.sc.x + (i - 2) * 94, L.sc.y];
+
+/* ===== Usare gli strumenti ===== */
+function usa(s, da, giusto = serve(s)) {
+  scelta = false; fermo = 0;
+  if (stato !== 'cura') return; if (uso) { coda = s; return; }
+  uso = { s, da: da || cella(NOMI.indexOf(s)), t: -.45, giusto, dur: giusto ? DURATE[s] : 1.3, fatto: 0, a: nelMondo(giusto ? punto(s) : s === 'bacino' ? punto(s) : [26, -96]) };
+  nota(520, .12, 0, 'triangle', .1);
+}
+function battiti() { for (let i = 0; i < 3; i++) { nota(150, .16, .1 + i * .8, 'sine', .4, 80); nota(130, .18, .32 + i * .8, 'sine', .34, 70); } }
+function risata() { ride = 1.2; [660, 780, 700, 830, 740, 880].forEach((f, i) => nota(f, .09, i * .11, 'triangle', .12, f * 1.25)); }
+const bene = () => [784, 988, 1319].forEach((f, i) => nota(f, .22, i * .1, 'triangle', .14));
+function scintilla(x, y, n = 10, tipo = 0) { for (let i = 0; i < n; i++) { const a = i / n * TAU + Math.random(), v = 70 + Math.random() * 110; scintille.push({ x, y, vx: Math.cos(a) * v, vy: sin(a) * v - 50, t: 0, tipo, f: ['#ffd84d', '#ff8fb3', '#8fd3f4', '#fff'][i % 4] }); } }
+function inizioUso(u) {
+  if (!u.giusto) { if (u.s === 'bacino') { nota(900, .1, 0, 'sine', .2, 1500); coccole = 1; scintilla(...u.a, 6, 1); } risata(); return; }
+  if (u.s === 'stetoscopio') battiti();
+  if (u.s === 'cerotto') { nota(300, .1, .1, 'square', .05, 700); }
+  if (u.s === 'termometro') [392, 440, 494, 523].forEach((f, i) => nota(f, .12, i * .16)), [523, 466, 415, 349].forEach((f, i) => nota(f, .2, 1.5 + i * .3, 'sine', .16));
+  if (u.s === 'sciroppo') [0, .25, .5].forEach(a => nota(260, .1, .8 + a, 'triangle', .2, 420));
+  if (u.s === 'pinzetta') { nota(420, .3, .5, 'triangle', .1, 620); nota(320, .14, .95, 'sine', .3, 1100); }
+  if (u.s === 'borsa') [330, 392, 440].forEach((f, i) => nota(f, .5, i * .35, 'sine', .15));
+  if (u.s === 'paraorecchie') { nota(300, .15, .3, 'sine', .25, 520); nota(520, .2, .5, 'sine', .15); }
+  if (u.s === 'bacino') nota(800, .14, .3, 'sine', .28, 1700);
+}
+function fineUso(u) {
+  if (!u.giusto) return;
+  if (u.s === 'stetoscopio') mal.cuore = true; else if (u.s !== 'bacino') mal.fatti.push(malannoDi(u.s));
+  if (u.s === 'cerotto') mal.cer = colore;
+  scintilla(...u.a, 12, u.s === 'bacino' ? 1 : 0); bene();
+  if (u.s === 'bacino') { servite++; Base.passi(servite, PAZIENTI.length); primaVolta = false; vai('salta'); [523, 659, 784, 1047].forEach((f, i) => nota(f, .25, .3 + i * .13)); }
+}
+
+/* ===== Tocchi ===== */
+function sotto(x, y) {
+  if (scelta) for (let i = 0; i < 5; i++) { const [a, b] = posCerotto(i); if (Math.hypot(x - a, y - b) < 50) return { s: 'cerotto', col: i, da: [a, b] }; }
+  const { v } = L; if (x > v.x && x < v.x + v.w && y > v.y && y < v.y + v.h) { const i = Math.min(v.col - 1, (x - v.x - 8) / v.cel | 0) + v.col * Math.min(8 / v.col - 1, (y - v.y - 8) / v.cel | 0); return { s: NOMI[i], da: cella(i) }; }
+}
+const sulPaziente = (x, y) => Math.abs(x - L.px) < 125 * L.k && y > L.py - 300 * L.k && y < L.py + 40;
+function giu(e) {
+  if (presa || stato !== 'cura') return; const [x, y] = Base.punto(e), q = sotto(x, y); fermo = 0;
+  if (q) { presa = { ...q, id: e.pointerId, x, y, x0: x, y0: y, via: false }; if (q.col !== undefined) colore = q.col; try { Base.canvas.setPointerCapture(e.pointerId); } catch (_) { } nota(440, .08, 0, 'triangle', .08); return; }
+  scelta = false;
+  if (sulPaziente(x, y) && !uso) { // toccando un malanno si illumina lo strumento che serve; altrove fa il solletico
+    const vic = NOMI.filter(s => s !== 'bacino' && serve(s)).map(s => { const [a, b] = nelMondo(s === 'paraorecchie' ? [mal.lato * 66, -222] : punto(s)); return [Math.hypot(a - x, b - y), s]; }).sort((a, b) => a[0] - b[0])[0];
+    if (vic && vic[0] < 62) { suggerito = vic[1]; fermo = AIUTO + .1; nota(660, .15, 0, 'sine', .15, 880); } else risata();
+  }
+}
+function muovi(e) { if (!presa || e.pointerId !== presa.id) return; [presa.x, presa.y] = Base.punto(e); fermo = 0; if (Math.hypot(presa.x - presa.x0, presa.y - presa.y0) > 16) { presa.via = true; scelta = false; } }
+function su(e) {
+  if (!presa || e.pointerId !== presa.id) return; const p = presa; presa = null; if (e.type === 'pointercancel') return;
+  if (!p.via) { if (p.s === 'cerotto' && p.col === undefined && serve('cerotto') && !uso) { scelta = !scelta; fermo = 0; return; } usa(p.s, p.da); return; }
+  const da = [p.x, p.y]; if (!sulPaziente(...da)) return; // lasciato fuori: torna nel vassoio
+  const [a, b] = nelMondo(punto(p.s)); usa(p.s, da, serve(p.s) && Math.hypot(a - p.x, b - p.y) < VICINO); if (uso && !uso.giusto && serve(p.s)) suggerito = p.s;
+}
+
+/* ===== Passo ===== */
+function passo(dt) {
+  T += dt; ts += dt; ride = Math.max(0, ride - dt); coccole = Math.max(0, coccole - dt);
+  for (const s of scintille) { s.t += dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 150 * dt; } scintille = scintille.filter(s => s.t < 1);
+  if (stato === 'entra' && ts > 1.1) { vai('cura'); suggerito = ''; tosseT = .8; if (primaVolta) fermo = AIUTO - 1; }
+  else if (stato === 'cura') {
+    if (!presa && !uso) fermo += dt;
+    if (uso) { const p = uso.t; uso.t += dt; if (p < 0 && uso.t >= 0) inizioUso(uso); if (uso.t >= uso.dur) { const u = uso; uso = null; fermo = 0; fineUso(u); if (coda) { const s = coda; coda = null; if (stato === 'cura') usa(s); } } }
+    else if (resta('tosse') && (tosseT -= dt) < 0) { tosseT = 3.4; for (const a of [0, .22]) nota(230, .1, a, 'sawtooth', .06, 130); }
+  }
+  else if (stato === 'salta' && ts > 2.6) vai('esce');
+  else if (stato === 'esce' && ts > .8) { coda = null; if (servite < malati.length) { mal = malati[servite]; vai('entra'); } else { vai('festa'); Base.fanfara(); setTimeout(() => Base.fine(nuoviMalati), 900); } }
+}
+
+/* ===== Disegno: paziente ===== */
+function zampa(c, x, y, a, f, ink) { posa(c, x, y, 1, a, c => { ovale(c, 0, 0, 34, 38, ink); ovale(c, 0, 0, 32, 36, f); }); }
+function corpo(c, m, { braccia = 0, sol = 0, testa = 0 } = {}) {
+  const [f, p, z] = CORPI[m.nome], om = '#22304a22', scuro = m.nome === 'panda' || m.nome === 'pinguino' ? '#8d86a8' : '#ff9fb0';
+  ovale(c, 0, -78, 76, 84, om); ovale(c, 0, -80, 74, 82, f);
+  if (m.nome === 'mucca') { ovale(c, -52, -110, 20, 26, '#5a4a52', .3); ovale(c, 58, -48, 14, 20, '#5a4a52', -.2); }
+  ovale(c, 0, -68, 50, 58, p);
+  for (const l of [-1, 1]) { // braccia: "braccia" le alza per salutare
+    c.save(); c.translate(l * 60, -122); c.rotate(-l * (.42 + braccia * 1.9 + sol * .25 * sin(T * 30))); ovale(c, 0, 32, 23, 44, om); ovale(c, 0, 32, 21, 42, z); c.restore();
+  }
+  for (const l of [-1, 1]) { zampa(c, l * 50, -12, l * .22, z, om); ovale(c, l * 50, -4, 15, 13, scuro); for (const d of [-14, 0, 14]) tondo(c, l * 50 + d, -26 - (d ? 0 : 4), 5.5, scuro); }
+  c.save(); c.translate(0, -160); c.rotate(testa); c.drawImage(TESTE[m.nome], -84, -142, 168, 168); c.restore();
+}
+function malanni(c) { // quello che si vede addosso al paziente
+  const m = mal, u = uso && uso.giusto && uso.t > 0 ? uso : null, puls = .5 + .5 * sin(T * 4), via = s => u && u.s === s ? lim(1 - (u.t - u.dur * .5) / (u.dur * .4)) : 1;
+  if (resta('graffio')) { const [x, y] = punto('cerotto'); c.globalAlpha = .5 + .3 * puls; tondo(c, x, y, 20, '#ff9fb4'); c.globalAlpha = 1; linea(c, `M${x - 11} ${y - 7}l15 12M${x - 5} ${y - 12}l15 12M${x - 13} ${y + 2}l12 9`, '#e0456b', 4); }
+  if (m.fatti.includes('graffio')) { const [x, y] = punto('cerotto'); posa(c, x, y, .62, -m.lato * .4, c => cerotto(c, CEROTTI[m.cer])); }
+  if (resta('febbre')) { c.globalAlpha = via('termometro'); for (const l of [-1, 1]) { c.save(); c.globalAlpha *= .55; tondo(c, l * 42, -200, 15, '#ff4d5e'); c.restore(); } for (let i = 0; i < 3; i++) { const q = (T * .5 + i / 3) % 1; linea(c, `M${-40 + i * 40} ${-292 - q * 12 * mosso}q7-7 0-14-7-7 0-14`, '#ff7a5c', 6); } for (const l of [-1, 1]) { const y = -246 + (T * 14 * mosso + l * 9 + 9) % 22; forma(c, `M${l * 58} ${y - 11}q12 15 0 19-12-4 0-19z`, '#5cb8f5'); } c.globalAlpha = 1; }
+  if (resta('pancia')) { c.globalAlpha = via('borsa'); c.save(); c.translate(0, -62); c.rotate(-T * 1.2 * mosso); linea(c, 'M0 0q6-7 11 1 3 12-11 14-17-1-17-17 2-20 22-20 24 3 24 26', '#9a6bd8', 6); c.restore(); for (const l of [-1, 1]) linea(c, `M${l * 40} ${-92}l${l * 8} 8-${l * 0} 0l${-l * 5} 7 ${l * 8} 8`, '#9a6bd8', 5); c.globalAlpha = 1; }
+  if (resta('tosse')) { c.globalAlpha = via('sciroppo'); const q = lim(tosseT > 2.6 ? (3.4 - tosseT) / .8 : 1); posa(c, 78 + 14 * q, -176, .8 + .35 * q, .1, c => { for (const [x, y, r] of [[-22, 5, 11], [-4, -4, 16], [16, 0, 13], [3, 9, 13]]) tondo(c, x, y, r + 2.5, '#7fa88a'); for (const [x, y, r] of [[-22, 5, 11], [-4, -4, 16], [16, 0, 13], [3, 9, 13]]) tondo(c, x, y, r, '#d3efd6'); }); tondo(c, 46, -178, 5, '#a9cfb0'); c.globalAlpha = 1; }
+  if (resta('spina')) { const [x, y] = punto('pinzetta'), t = u && u.s === 'pinzetta' ? u.t : 0, q = lim((t - .5) / .45), e = lim((t - .95) / .6); c.globalAlpha = .55 * (1 - e) * (.6 + .4 * puls); tondo(c, x, y + 4, 19, '#ff6d8a'); c.globalAlpha = 1; if (e < 1) posa(c, x, y + 4 - q * 10 - e * 90, 1, .12, c => { forma(c, 'M0 6-8-30Q0-38 8-30Z', '#6b4a2a'); forma(c, 'M0 6-3-30 3-31Z', '#a87a48'); }); }
+  if (resta('orecchio') && !(u && u.s === 'paraorecchie')) { const x = m.lato * 66, y = -222; c.globalAlpha = .45 + .3 * puls; tondo(c, x, y, 21, '#ff6d8a'); c.globalAlpha = 1; for (const a of [-.6, 0, .6]) { c.save(); c.translate(x, y); c.scale(m.lato, 1); c.rotate(a); linea(c, `M${27 + 4 * puls} 0l7-6 3 10 8-5`, '#ffb02e', 6); c.restore(); } }
+  if (m.fatti.includes('orecchio') || (u && u.s === 'paraorecchie')) { const q = m.fatti.includes('orecchio') ? 1 : dolce(lim(u.t / .5)); posa(c, 0, -222 - (1 - q) * 90, 1, 0, c => { linea(c, 'M-72 0C-74-98 74-98 72 0', '#ff9f43', 11); pelo(c, -72, 4, 1.35); pelo(c, 72, 4, 1.35); }); }
+  if (m.fatti.includes('pancia') && stato === 'cura') posa(c, 0, -66, .92, 0, c => { c.translate(0, -6); STRUMENTI.borsa.disegna(c); });
+}
+function paziente(c) {
+  if (stato === 'festa') return;
+  let x = L.px, y = L.py, r = 0, braccia = 0, sch = 1;
+  if (stato === 'entra') { const q = dolce(lim(ts / .9)); x = mix(L.px + 80, L.px, q); y -= sin(q * Math.PI) * 60 * mosso; c.globalAlpha = lim(ts * 3); }
+  if (stato === 'salta') { braccia = lim(ts * 4) * (.85 + .15 * sin(T * 12) * mosso); y -= Math.abs(sin(ts * 4.2)) * 46 * mosso * (ts < 2.25 ? 1 : 0); sch = 1 + .04 * sin(ts * 8.4) * mosso; }
+  if (stato === 'esce') { const q = dolce(lim(ts / .7)); braccia = 1; x -= q * 60; c.globalAlpha = 1 - q; }
+  const sol = ride > 0 ? 1 : 0, colpo = stato === 'cura' && resta('tosse') && !uso && tosseT > 3 ? sin((3.4 - tosseT) * 30) * .05 : 0;
+  posa(c, x, y, L.k, 0, c => {
+    c.scale(1 / sch, sch); c.rotate(sol * sin(T * 26) * .035 * mosso + colpo * mosso);
+    const giu = stato === 'cura' && !guarito() ? .05 * -mal.lato : 0; corpo(c, mal, { braccia: braccia + sol * .25, sol: sol * mosso, testa: giu * (1 + .4 * sin(T * 1.6) * mosso) });
+    malanni(c);
+    if (sol) for (const l of [-1, 1]) for (const a of [-.5, 0, .5]) { c.save(); c.translate(l * 88, -222); c.scale(l, 1); c.rotate(a); linea(c, 'M14 0h16', '#ff9f43', 7); c.restore(); }
+  });
+  c.globalAlpha = 1;
+}
+
+/* ===== Disegno: orsetto dottore ===== */
+function orsetto(c, x, y, k, su = 0) {
+  posa(c, x, y + sin(T * 2.2) * 3 * mosso, k, 0, c => {
+    const M = BANDA.chi.orso.pelo, S = '#7f5032';
+    ovale(c, -30, -8, 30, 16, S); ovale(c, 30, -8, 30, 16, S); ovale(c, 0, -90, 74, 88, '#dbe6f2'); ovale(c, 0, -92, 72, 86, '#fff');
+    forma(c, 'M-22-172 0-120 22-172Z', '#7cc6ea'); linea(c, 'M0-120V-14', '#cfdcea', 4); tondo(c, 10, -92, 4, '#9fb3c8'); tondo(c, 10, -62, 4, '#9fb3c8');
+    rett(c, 24, -86, 34, 32, 7, '#e6eef7'); posa(c, 41, -70, .3, 0, c => forma(c, CUORE, '#ff5c7c'));
+    for (const l of [-1, 1]) { c.save(); c.translate(l * 60, -140); c.rotate(-l * (.3 + (l > 0 ? .5 + su * 1.6 + .12 * sin(T * 3) * mosso : su * 1.9))); ovale(c, 0, 34, 24, 46, '#dbe6f2'); ovale(c, 0, 33, 22, 44, '#fff'); tondo(c, 0, 76, 19, M); c.restore(); }
+    linea(c, 'M-40-150Q-40-108-8-106 34-106 38-150M-6-106Q-2-88-16-82', BANDA.chi.orso.colore, 7); tondo(c, -20, -78, 11, '#93a4bd'); tondo(c, -20, -78, 6, '#eef6fd');
+    c.save(); c.translate(0, -160); c.rotate(.04 + .03 * sin(T * 1.7) * mosso);
+    for (const l of [-1, 1]) { tondo(c, l * 52, -104, 25, M); tondo(c, l * 52, -102, 14, '#e3b48f'); }
+    ovale(c, 0, -56, 72, 64, M); ovale(c, 0, -34, 36, 28, '#f3d6b8'); ovale(c, 0, -48, 13, 9, '#2b2440'); linea(c, 'M0-40v7M-14-31q7 9 14-2 7 11 14 2', '#2b2440', 4);
+    const chiusi = T % 4 < .13; for (const l of [-1, 1]) { if (chiusi) linea(c, `M${l * 30 - 7}-66h14`, '#2b2440', 4); else { tondo(c, l * 30, -66, 8, '#2b2440'); tondo(c, l * 30 + 3, -69, 3, '#fff'); } c.globalAlpha = .55; tondo(c, l * 50, -44, 10, '#ff8fa0'); c.globalAlpha = 1; }
+    linea(c, 'M-62-88Q0-122 62-88', BANDA.chi.orso.colore, 10); tondo(c, 0, -106, 19, '#93a4bd'); tondo(c, 0, -106, 14, '#eef6fd'); tondo(c, -4, -110, 4, '#fff'); c.restore();
+  });
+}
+
+/* ===== Disegno: ambulatorio ===== */
+function stanza(c) {
+  const { w, h } = Base, py = L.py + 58; c.fillStyle = '#d5f1ee'; c.fillRect(0, 0, w, h);
+  c.fillStyle = '#c6e9e6'; for (let x = 0; x < w; x += 80) c.fillRect(x, 0, 40, py);
+  c.fillStyle = '#f6d9a8'; c.fillRect(0, py, w, h); c.fillStyle = '#fff'; c.fillRect(0, py - 12, w, 14); c.fillStyle = '#eccb94'; for (let y = py + 34; y < h; y += 44) c.fillRect(0, y, w, 4);
+  const fx = L.ox - (L.steso ? 60 : 10), fy = Base.alto + (L.steso ? 14 : 20), fw = 130; // finestra col sole
+  if (L.oy - 330 * L.k > fy || L.area > 700) { const x = L.area > 700 ? Math.min(L.ox - 190, 60) : 20; if (x > 0 && L.area > 700) { rett(c, x, fy + 20, fw, 150, 16, '#fff'); rett(c, x + 9, fy + 29, fw - 18, 132, 10, '#9fdcff'); tondo(c, x + 88, fy + 66, 20, '#ffd84d'); ovale(c, x + 45, fy + 160, 50, 24, '#8fd07a'); c.fillStyle = '#d5f1ee'; rett(c, x - 6, fy + 161, fw + 12, 14, 7, '#fff'); c.fillStyle = '#fff'; c.fillRect(x + fw / 2 - 4, fy + 24, 8, 140); } }
+  const qx = L.px + 190 * L.k; if (stato !== 'festa' && qx + 80 < L.area) { const qy = fy + 60; rett(c, qx - 44, qy - 44, 100, 118, 12, '#fff'); posa(c, qx + 6, qy + 4, .8, 0, c => forma(c, CUORE, '#ff8fa8')); linea(c, `M${qx - 24} ${qy + 56}h16l7-12 9 20 8-14 4 6h16`, '#3fa7d6', 5); }
+}
+function lettino(c) {
+  const k = L.k, x = L.px, y = L.py, l = 150 * k; for (const s of [-1, 1]) rett(c, x + s * (l - 26) - 8, y + 20, 16, 74, 6, '#7d93b0');
+  ovale(c, x, y + 96, l, 9, '#0002'); rett(c, x - l, y + 14, l * 2, 30, 13, '#3fa7d6'); rett(c, x - l, y - 8, l * 2, 30, 15, '#fff'); c.fillStyle = '#d8ecf8'; for (let i = -5; i <= 5; i++) tondo(c, x + i * l * .17, y + 7, 5, '#bfe2f5');
+}
+
+/* ===== Disegno: vassoio e strumenti in mano ===== */
+function vassoio(c) {
+  const { v } = L; rett(c, v.x, v.y + 5, v.w, v.h, 30, '#0002'); rett(c, v.x, v.y, v.w, v.h, 30, '#fff'); const aiuto = stato === 'cura' && !uso && !presa && !scelta && fermo > AIUTO ? prossimo() : '', pronto = stato === 'cura' && guarito();
+  NOMI.forEach((s, i) => {
+    const [x, y] = cella(i), r = v.cel * .45, luce = aiuto === s || (pronto && s === 'bacino' && !uso), p = luce ? 1 + .07 * sin(T * 6) * mosso : 1; c.globalAlpha = pronto && s !== 'bacino' ? .4 : 1;
+    if (luce) { tondo(c, x, y, r * p + 7, '#ff9f1c'); tondo(c, x, y, r * p, '#fff3b8'); } else rett(c, x - r, y - r, r * 2, r * 2, 26, STRUMENTI[s].sfondo);
+    if (!((uso && uso.s === s) || (presa && presa.via && presa.s === s))) posa(c, x, y, r / 60 * p, 0, c => STRUMENTI[s].disegna(c)); c.globalAlpha = 1;
+  });
+  if (scelta) { const { x, y } = L.sc; rett(c, x - 240, y - 46, 480, 96, 46, '#0002'); rett(c, x - 240, y - 50, 480, 96, 46, '#fff'); for (let i = 0; i < 5; i++) { const [a, b] = posCerotto(i); posa(c, a, b - 2, .92 + .05 * sin(T * 5 + i) * mosso, -.5, c => cerotto(c, CEROTTI[i])); } }
+}
+function inMano(c) {
+  if (presa && presa.via) { const d = STRUMENTI[presa.s]; posa(c, presa.x, presa.y, L.k * .95, 0, c => { c.translate(-d.punta[0] * .5, -d.punta[1] * .5); d.disegna(c); }); }
+  if (!uso) return;
+  const u = uso, d = STRUMENTI[u.s], k = L.k * .95, q = dolce(lim((u.t + .45) / .45)), fine = lim((u.dur - u.t) / .25), t = u.t; let x = mix(u.da[0], u.a[0], q), y = mix(u.da[1], u.a[1], q);
+  const metti = (disegna, a = 0, kk = k) => posa(c, x, y, kk, a, c => { c.translate(-d.punta[0] * q, -d.punta[1] * q); disegna(c); });
+  c.globalAlpha = t > 0 ? fine : 1;
+  if (!u.giusto) { if (t > 0) x += sin(t * 22) * 16 * mosso; metti(d.disegna, t > 0 ? sin(t * 22) * .12 * mosso : 0); }
+  else if (u.s === 'stetoscopio') {
+    metti(d.disegna, -1.25 * q); if (t > 0) { const b = (t - .1) % .8, bat = Math.max(0, 1 - Math.abs(b - .06) * 9) + .7 * Math.max(0, 1 - Math.abs(b - .28) * 9), hx = L.px + 70 * L.k, hy = L.py - 130 * L.k; for (const f of [.3, .6]) { c.globalAlpha = fine * .3; posa(c, hx, hy, L.k * (1 + f * bat), 0, c => forma(c, CUORE, '#ff8fa8')); } c.globalAlpha = fine; posa(c, hx, hy, L.k * (.95 + .22 * bat), 0, c => { linea(c, CUORE, '#fff', 9); forma(c, CUORE, '#ff4f72'); linea(c, 'M-20-18q3-8 10-7', '#ffb0c2', 6); }); }
+  }
+  else if (u.s === 'termometro') { // misura la febbre, poi un panno fresco la fa scendere
+    const p = t < 0 ? .3 : t < 1.2 ? mix(.3, .95, dolce(t / 1.2)) : mix(.95, .22, dolce(lim((t - 1.6) / 1.4))); if (t > 1.1) { const g = dolce(lim((t - 1.1) / .35)); posa(c, L.px, L.py - (246 + (1 - g) * 70) * L.k, L.k, 0, c => { c.globalAlpha = fine * g; rett(c, -46, -13, 92, 32, 12, '#59b9ef'); rett(c, -46, -13, 92, 25, 12, '#a6defc'); linea(c, 'M-30 0h60', '#fff', 4); }); }
+    const g = dolce(lim(t / .3)); x = mix(x, Math.min(L.px + 118 * L.k, L.area - 34 * L.k), g); y = mix(y, L.py - 175 * L.k, g); metti(c => d.disegna(c, p), 0, k * (1 + .5 * g));
+  }
+  else if (u.s === 'sciroppo') { const g = lim(t / .3), via = lim((t - 1.3) / .4), s = STRUMENTI.sciroppo; if (t < 0) metti(s.disegna); else { x = L.px + 84 * L.k; y = L.py - 90 * L.k; posa(c, x, y, k * .9, 0, c => s.disegna(c, true)); cucchiaio(c, u.a[0] + (26 * (1 - g) + 70 * via) * L.k, u.a[1] + (8 - 8 * g + 40 * via) * L.k, L.k * 1.15, t < .85); } }
+  else if (u.s === 'pinzetta') { const s = lim((t - .5) / .45), e = lim((t - .95) / .6); y -= (24 * q + s * 10 + e * 90) * L.k; metti(c => d.disegna(c, 1 - .8 * lim((t - .15) / .25))); }
+  else if (u.s === 'borsa') { metti(d.disegna, 0, L.k * mix(.95, .92, q)); if (t > 0) for (let i = 0; i < 3; i++) { const g = (t * .7 + i / 3) % 1; c.globalAlpha = fine * (1 - g) * .9; linea(c, `M${L.px + (i - 1) * 34 * L.k} ${L.py - (112 + g * 40) * L.k}q9-9 0-18-9-9 0-18`, '#ff9f7a', 7); } }
+  else if (u.s === 'paraorecchie') { if (t < 0) metti(d.disegna); }
+  else if (u.s === 'bacino') { const g = lim(t / .3); metti(d.disegna, 0, k * (1 + .35 * sin(g * Math.PI)) * (t > .45 ? 1 + (t - .45) * .3 : 1)); }
+  else if (t < u.dur * .9) metti(c => { c.rotate(mix(-.5, -mal.lato * .4, q)); cerotto(c, CEROTTI[colore]); }, 0, L.k * mix(.95, .62, q));
+  else posa(c, x, y, L.k * .62, -mal.lato * .4, c => cerotto(c, CEROTTI[colore]));
+  c.globalAlpha = 1;
+}
+function festa(c) { // tutti i pazienti guariti ballano con il dottore
+  const { w, h } = Base, alto = w < h, basso = !alto && innerHeight < 480, k = alto ? Math.min(.95, h / 1100) : Math.min(1.05, w / 900), gx = alto ? w * .32 : Math.min(200 * k, w / 5.4), base = h * .93; // il pulsante sta in basso al centro
+  const posti = alto ? [[-1, h * .66], [1, h * .66], [-1, h * .88], [1, h * .88]] : (basso ? [-2.3, 1.2, 2.1, 3] : [-1.9, -.95, .95, 1.9]).map(x => [x, base]);
+  if (basso) orsetto(c, w / 2 - 1.3 * gx, base, k * .8, .9 + .1 * sin(T * 6) * mosso); else orsetto(c, w / 2, alto ? h * .51 : base - 66, k * .95, .9 + .1 * sin(T * 6) * mosso);
+  malati.forEach((m, i) => posa(c, w / 2 + posti[i][0] * gx, posti[i][1] - Math.abs(sin(T * 4 + i * .8)) * 24 * mosso, k * .78, sin(T * 4 + i) * .05 * mosso, c => corpo(c, m, { braccia: .8 + .2 * sin(T * 8 + i) * mosso })));
+}
+function disegna(c) {
+  stanza(c);
+  if (stato === 'festa') festa(c);
+  else {
+    orsetto(c, L.ox, L.oy, L.k * .86, stato === 'salta' ? .9 : uso ? .25 : 0); lettino(c); paziente(c); vassoio(c); inMano(c);
+    if (stato === 'cura' && !uso && !presa && fermo > (guarito() ? AIUTO : AIUTO * (primaVolta && !mal.cuore ? 1 : 2))) { const [x, y] = scelta ? posCerotto(2) : cella(NOMI.indexOf(prossimo())); Base.mano(c, x + 8, y + 6 + (sin(T * 5) * 10 + 6) * mosso); }
+  }
+  for (const s of scintille) { c.globalAlpha = 1 - s.t; posa(c, s.x, s.y, s.tipo ? .5 : 1, s.t * 3 * mosso, c => forma(c, s.tipo ? CUORE : STELLA, s.tipo ? '#ff5a7f' : s.f)); } c.globalAlpha = 1;
+}
+
+/* ===== Via ===== */
+Base.avvia({ titolo: 'Dottor Orsetto', passo: d => { if (mal) passo(d); }, disegna: c => { if (mal) disegna(c); }, misura });
+Base.canvas.addEventListener('pointerdown', giu); addEventListener('pointermove', muovi); addEventListener('pointerup', su); addEventListener('pointercancel', su);
+addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat && stato === 'cura' && !uso && e.target.tagName !== 'BUTTON') { e.preventDefault(); usa(prossimo()); } });
+nuoviMalati();
+</script>
+</body>
+</html>

@@ -11,6 +11,7 @@
 <script src="../../shell/plugin.js"></script>
 <script src="../../shell/base.js"></script>
 <script src="../../shell/animali.js"></script>
+<script src="../../shell/banda.js"></script>
 <style>
 #scelta{position:fixed;inset:0;z-index:2;overflow:auto;background:#ffe3c9;display:flex;flex-direction:column;align-items:center;padding:14px}
 #scelta::before,#scelta::after{content:"";margin:auto}
@@ -55,7 +56,7 @@ const { tondo, ovale, forma, linea, nota } = Base, $ = id => document.getElement
 const lim = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), sin = Math.sin;
 const rr = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
 const FOTO = {};
-const pronte = Promise.all(Object.entries(ANIMALI).map(([n, [, d]]) => new Promise(ok => { const m = new Image(); m.onload = m.onerror = ok; m.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 100 100">${d}</svg>`); FOTO[n] = m; })));
+const pronte = Promise.all([...Object.keys(ANIMALI), 'foca'].map(n => new Promise(ok => { const m = new Image(); m.onload = m.onerror = ok; m.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 100 100">${BANDA.muso(n)}</svg>`); FOTO[n] = m; })));
 
 /* ===== Suoni: uno strumento diverso per ognuno ===== */
 let AC = null, uscita = null, muto = false;
@@ -152,7 +153,7 @@ function musicista(c, m, i, luce) {
   c.translate(0, 92 - salto - tempo); c.scale(1 + k * .05 * mosso, 1 - k * .05 * mosso); c.translate(0, -92);
   for (const q of [-1, 1]) ovale(c, q * 26, 90, 22, 11, m.pelo); ovale(c, 0, 52, 52, 44, '#00000022'); ovale(c, 0, 50, 52, 44, m.pelo); ovale(c, 0, 58, 32, 30, '#ffffff66');
   c.save(); c.translate(0, -38); c.rotate(r); c.drawImage(FOTO[m.chi], -78, -80, 156, 156); c.restore();
-  forma(c, 'M0 34L-24 20V48ZM0 34L24 20V48Z', m.c); tondo(c, 0, 34, 8, '#fff');
+  if (!['gatto', 'rana', 'pulcino'].includes(m.chi)) { forma(c, 'M0 34L-24 20V48ZM0 34L24 20V48Z', m.c); tondo(c, 0, 34, 8, '#fff'); } // loro hanno già sciarpa, salopette e papillon
   c.save(); const mani = DISEGNI[m.cosa](c, k, T); for (const [x, y] of mani) { tondo(c, x, y, 13.5, '#00000030'); tondo(c, x, y, 12, m.pelo); } c.restore(); c.restore();
 }
 

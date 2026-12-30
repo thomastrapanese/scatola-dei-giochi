@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Ombre Misteriose</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&display=swap">
+</head>
+<body>
+<script src="../../shell/plugin.js"></script>
+<script src="../../shell/base.js"></script>
+<style>@media(max-height:460px){#fine{padding:12px 10px 10px}#fine p{font-size:38px}#fine button{width:104px;height:60px;border-radius:24px;box-shadow:0 5px 0 #b84a18}}</style>
+<script>
+/* Ogni oggetto cerca la sua ombra. Al posto giusto prende vita; ogni due scene c'è il teatro delle ombre. */
+
+/* ===== Cose facili da cambiare ===== */
+const AGGANCIO = .62;        // quanto può essere lontana l'ombra giusta (1 = un'intera casella)
+const AIUTO = 7;             // dopo quanti secondi fermi arriva la manina (la prima volta prima)
+const FESTA = 3.4;           // secondi in cui la scena finita balla da sola
+const OMBRE_TEATRO = 2;      // quante ombre da indovinare a teatro
+const BUIO = '#2b2147';      // colore delle ombre
+
+const { tondo, ovale, forma, linea, nota } = Base, INK = '#22304a', TAU = Math.PI * 2, mosso = Base.calmo ? 0 : 1, sin = Math.sin, cos = Math.cos;
+const lim = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), dolce = t => t * t * (3 - 2 * t), verso = (v, m, k) => v + (m - v) * Math.min(1, k);
+const rnd = i => { const s = sin(i * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
+const mescola = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const rr = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
+const cielo = (c, w, h, ...f) => { const g = c.createLinearGradient(0, 0, 0, h); f.forEach((t, i) => g.addColorStop(i / (f.length - 1), t)); c.fillStyle = g; c.fillRect(0, 0, w, h); };
+function stella(c, x, y, r, f, a = 0) { c.fillStyle = f; c.beginPath(); for (let i = 0; i < 10; i++) { const q = a - Math.PI / 2 + i * Math.PI / 5, k = i % 2 ? r * .5 : r; c.lineTo(x + cos(q) * k, y + sin(q) * k); } c.closePath(); c.fill(); }
+function nuvola(c, x, y, k, f = '#fff') { ovale(c, x, y, 58 * k, 20 * k, f); tondo(c, x - 22 * k, y - 12 * k, 22 * k, f); tondo(c, x + 14 * k, y - 20 * k, 29 * k, f); }
+const gira = (c, x, y, a, f) => { c.save(); c.translate(x, y); c.rotate(a); f(); c.restore(); };
+
+/* ===== Pezzi comuni degli oggetti ===== */
+function occhi(c, x, y, d, r = 6, t = 0) { const chiuso = t % 2.6 > 2.45; for (const q of [-1, 1]) { ovale(c, x + q * d, y, r, chiuso ? 1.5 : r * 1.15, INK); if (!chiuso) tondo(c, x + q * d + r * .3, y - r * .4, r * .36, '#fff'); } }
+function faccia(c, x, y, d, t, r = 6) { occhi(c, x, y, d, r, t); for (const q of [-1, 1]) ovale(c, x + q * d * 1.65, y + r * 1.6, r * .95, r * .7, '#ff7f9890'); linea(c, `M${x - r} ${y + r * 1.5}Q${x} ${y + r * 2.9} ${x + r} ${y + r * 1.5}`, INK, 3.2); }
+function sbuffi(c, x, y, t, f = '#fff') { if (t) for (let i = 0; i < 3; i++) { const u = (t * .8 + i / 3) % 1; c.globalAlpha = (1 - u) * .8; tondo(c, x + sin(u * 6 + i) * 9, y - u * 56, 6 + u * 13, f); c.globalAlpha = 1; } }
+
+/* ===== Gli oggetti: stanno in un quadrato da -80 a 80, con la base a 80.
+   d(c, t, s) disegna; t = 0 è la posa ferma, da cui nasce l'ombra: s(velocità, ampiezza) vale 0 da fermo. v = il suo suono ===== */
+const COSE = {
+  // cucina
+  pentola: { v: [[210, .12, 0, 'sine', .2], [240, .12, .14, 'sine', .2], [2200, .5, .3, 'triangle', .03, 1300]], d(c, t, s) {
+    linea(c, 'M-56 12Q-82 8-78 28-74 42-54 38M56 12Q82 8 78 28 74 42 54 38', '#b83a28', 10); rr(c, -58, -6, 116, 86, [6, 6, 32, 32], '#ec5a42'); rr(c, -58, -6, 116, 14, 5, '#cf4630');
+    sbuffi(c, -30, -46, t); sbuffi(c, 34, -46, t && t + .4); c.save(); c.translate(0, -Math.abs(s(9, 11))); c.rotate(s(9, .06)); forma(c, 'M-64-4Q-58-44 0-46 58-44 64-4Z', '#ff8468'); linea(c, 'M-42-20Q-30-34-8-36', '#ffb9a6', 6); tondo(c, 0, -52, 12, '#ffd84d'); c.restore(); faccia(c, 0, 34, 22, t, 7);
+  } },
+  cucchiaio: { v: [[620, .07, 0, 'square', .05], [620, .07, .13, 'square', .05], [830, .12, .26, 'square', .05]], d(c, t, s) { gira(c, 0, 76, s(6, .16), () => { rr(c, -8, -90, 16, 94, 8, '#c98b4e'); ovale(c, 0, -112, 34, 42, '#dda063'); ovale(c, 0, -112, 25, 33, '#eebb84'); faccia(c, 0, -116, 11, t, 5); }); } },
+  banana: { v: [[330, .16, 0, 'triangle', .18, 660], [660, .2, .2, 'triangle', .16, 440]], d(c, t, s) { gira(c, 0, 70, s(5, .15), () => { forma(c, 'M-62-122L-44-128-36-104Q-24-56 12-38 44-24 72-38L78-24Q58 8 12 8-30 4-50-34-66-68-62-122Z', '#ffd84d'); forma(c, 'M-62-122L-44-128-41-110-61-106Z', '#8a5f34'); forma(c, 'M72-38L78-24Q70-12 62-12L60-34Z', '#8a5f34'); linea(c, 'M-50-92Q-44-40-10-14 20 0 48-8', '#eab52c', 5); faccia(c, -8, -30, 11, t, 5); }); } },
+  // fattoria
+  mucca: { v: [[165, .75, 0, 'sawtooth', .07, 120], [168, .7, .02, 'triangle', .16, 122]], d(c, t, s) {
+    gira(c, 50, -10, s(7, .3), () => { linea(c, 'M0 0Q22 4 20 36', '#efe6df', 8); ovale(c, 20, 42, 8, 13, '#5a4a52'); }); for (const x of [-34, -14, 22, 40]) { rr(c, x - 8, 28, 17, 52, 6, '#f8f1ec'); rr(c, x - 8, 68, 17, 12, 4, '#5a4a52'); } ovale(c, 12, 36, 16, 11, '#ffb3c4');
+    rr(c, -48, -24, 104, 64, 28, '#fff'); forma(c, 'M10-24H34Q50-18 46 2 30 16 16 6 2-8 10-24Z', '#5a4a52'); ovale(c, -14, 24, 17, 11, '#5a4a52');
+    c.save(); c.translate(-46, -26); c.rotate(s(4, .12)); linea(c, 'M-15-20Q-24-34-16-42M15-20Q24-34 16-42', '#e2c48f', 8); ovale(c, -27, -10, 13, 7, '#5a4a52', .3); ovale(c, 27, -10, 13, 7, '#5a4a52', -.3); ovale(c, 0, 0, 24, 27, '#fff'); forma(c, 'M2-27Q22-24 23-4 10 0 4-10Z', '#5a4a52'); ovale(c, 0, 17, 21, 14, '#ffb3c4'); ovale(c, -7, 15, 2.6, 4, '#c96d84'); ovale(c, 7, 15, 2.6, 4, '#c96d84'); if (t && t < 1.2) ovale(c, 0, 24, 7, 5, '#8f3f55'); occhi(c, 0, -3, 10, 4.5, t); c.restore();
+  } },
+  gallina: { v: [[520, .07, 0, 'square', .06], [520, .07, .14, 'square', .06], [520, .07, .28, 'square', .06], [760, .26, .42, 'square', .06, 600]], d(c, t, s) {
+    linea(c, 'M-6 44V74M16 44V74M-6 74L-18 78M-6 74L6 78M16 74L4 78M16 74L28 78', '#f5a03c', 6); c.save(); c.translate(0, -Math.abs(s(8, 6))); forma(c, 'M52-34Q78-40 74-16 72 48 6 52-44 50-46 0-48-24-46-40-42-66-20-66 2-64 4-36 8-12 28-14 46-16 52-34Z', '#fff'); forma(c, 'M52-34Q78-40 74-16L60-6Q64-20 52-34Z', '#f0dcc4');
+    for (const [x, y] of [[-34, -68], [-22, -73], [-10, -67]]) tondo(c, x, y, 8, '#ec4a42'); forma(c, 'M-44-50L-66-42-44-34Z', '#f5a03c'); ovale(c, -42, -26, 6, 10, '#ec4a42'); tondo(c, -26, -48, 5, INK); tondo(c, -24, -50, 1.8, '#fff'); gira(c, 0, 2, s(14, .3), () => forma(c, 'M0-4Q34-10 44 10 26 34 6 24-6 14 0-4Z', '#f0dcc4')); c.restore();
+  } },
+  trattore: { v: [0, 1, 2, 3, 4, 5].map(i => [85 + i % 2 * 18, .1, i * .11, 'sawtooth', .08]), d(c, t, s) {
+    const y = -Math.abs(s(16, 3)); sbuffi(c, -44, -48, t, '#e8edf5'); rr(c, -50, -44 + y, 12, 46, 3, '#5a6785'); rr(c, -72, -8 + y, 92, 50, [16, 6, 6, 8], '#45ad52'); rr(c, -4, -70 + y, 72, 16, 7, '#2f8a3d'); rr(c, 2, -60 + y, 60, 90, 5, '#45ad52'); rr(c, 11, -48 + y, 42, 38, 5, '#cdeefb'); tondo(c, -62, 6 + y, 8, '#ffe06b'); linea(c, `M-40 ${10 + y}H-14M-40 ${22 + y}H-14`, '#2f8a3d', 5);
+    for (const [x, r] of [[34, 40], [-44, 26]]) gira(c, x, 80 - r, -t * 2.2 * mosso, () => { tondo(c, 0, 0, r, '#3b4358'); tondo(c, 0, 0, r * .56, '#ffd84d'); for (let i = 0; i < 5; i++) tondo(c, cos(i * TAU / 5) * r * .36, sin(i * TAU / 5) * r * .36, r * .1, '#d99a1c'); });
+  } },
+  girasole: { v: [[523, .14], [659, .14, .12], [784, .3, .24]], d(c, t, s) { gira(c, 0, 80, s(3.4, .1), () => {
+    linea(c, 'M0 0V-80', '#4c9d3f', 11); forma(c, 'M0-18Q-40-52-58-26-34 0 0-18Z', '#5cb54c'); forma(c, 'M0-32Q38-66 56-42 34-14 0-32Z', '#5cb54c'); gira(c, 0, -104, s(1.6, .4), () => { for (let i = 0; i < 12; i++) gira(c, 0, 0, i * TAU / 12, () => ovale(c, 0, -38, 12, 19, i % 2 ? '#ffd23d' : '#ffb52e')); tondo(c, 0, 0, 31, '#8a5a34'); }); faccia(c, 0, -108, 12, t, 5.5); }); } },
+  // mare
+  polpo: { v: [[300, .1, 0, 'sine', .22, 520], [360, .1, .14, 'sine', .22, 620], [420, .14, .28, 'sine', .22, 760]], d(c, t, s) {
+    for (let i = 0; i < 6; i++) { const q = i - 2.5, x = q * 17, e = q * 27 + (t ? sin(t * 5 + i) * 8 * mosso * Math.min(1, t) : 0); linea(c, `M${x} 10Q${x * 1.1} 50 ${e} 60T${e + Math.sign(q) * 9} ${66 - Math.abs(q) * 5}`, i % 2 ? '#d94f8c' : '#e8679f', 15); } ovale(c, 0, -24, 48, 52, '#f07fb0'); ovale(c, -20, -52, 13, 8, '#f9b3d0', -.5); faccia(c, 0, -14, 19, t, 7.5);
+  } },
+  balena: { alto: 1, v: [[190, .8, 0, 'sine', .24, 340], [900, .3, .7, 'triangle', .04, 2400]], d(c, t, s) {
+    c.save(); c.translate(0, s(2.4, 5)); if (t) for (const q of [-1, 0, 1]) { const u = (t * .9 + q * .2 + .3) % 1; tondo(c, -24 + q * 26 * u, -34 - sin(u * Math.PI) * 38, 5, '#d8f4ff'); } gira(c, 46, 6, s(4, .16), () => forma(c, 'M-14-18Q14-22 14-46-2-54-6-68 14-70 22-54 30-70 42-62 40-46 32-40 32-2 0 22Z', '#3f7fd0'));
+    forma(c, 'M-78 14Q-76-36-18-36 34-34 58-6L48 24Q28 54-20 54-74 52-78 14Z', '#4a90e0'); forma(c, 'M-76 24Q-40 36 10 30 38 26 48 24 28 54-20 54-66 52-76 24Z', '#e4f3ff'); linea(c, 'M-50 40V50M-30 42V52M-10 42V52M10 40V49', '#a9cfee', 4); gira(c, 4, 28, s(5, .4), () => ovale(c, 10, 12, 21, 10, '#3f7fd0', .5)); tondo(c, -46, 8, 6.5, INK); tondo(c, -44, 5.500, 2.3, '#fff'); ovale(c, -32, 18, 7, 5, '#ff7f9890'); c.restore();
+  } },
+  tartaruga: { v: [[260, .12, 0, 'triangle', .2], [330, .12, .2, 'triangle', .2], [390, .2, .4, 'triangle', .2]], d(c, t, s) {
+    c.save(); c.translate(0, s(2, 5)); gira(c, 30, 30, s(5, .3), () => ovale(c, 18, 10, 24, 11, '#5cb87a', .5)); ovale(c, 62, 26, 14, 7, '#5cb87a', .1); c.save(); c.translate(s(3, 4), 0); ovale(c, -46, 14, 22, 12, '#6cc98b', -.3); ovale(c, -62, 2, 20, 18, '#6cc98b'); tondo(c, -68, -1, 5, INK); tondo(c, -67, -3, 1.8, '#fff'); linea(c, 'M-76 9Q-70 14-63 10', INK, 3); c.restore();
+    forma(c, 'M-46 26Q-44-36 8-38 58-34 60 26Q8 40-46 26Z', '#d98c3f'); for (const [x, y, r] of [[8, -8, 16], [-22, 6, 11], [38, 6, 11]]) tondo(c, x, y, r, '#f0b264'); forma(c, 'M-48 22Q8 36 62 22L60 34Q8 48-46 34Z', '#f7d9a0'); gira(c, -20, 34, s(5, -.4), () => ovale(c, -2, 16, 12, 26, '#5cb87a', .5)); c.restore();
+  } },
+  cavalluccio: { v: [[880, .1, 0, 'sine', .16], [1100, .1, .12, 'sine', .16], [1320, .1, .24, 'sine', .16], [1100, .16, .36, 'sine', .16]], d(c, t, s) {
+    c.save(); c.translate(0, s(3, 7)); c.rotate(s(3, .08)); gira(c, 22, 2, s(18, .25), () => forma(c, 'M-4-18Q26-26 28-6 30 14-2 20Z', '#ffd84d')); linea(c, 'M6 36Q26 58 10 70-10 76-10 60-6 50 4 58', '#f58a3c', 11); linea(c, 'M-2-34Q26-14 12 34', '#f58a3c', 30); linea(c, 'M-6-20Q8-6 0 22', '#ffc27a', 12); linea(c, 'M-12-46L-46-34', '#f58a3c', 14); tondo(c, -4, -46, 24, '#f58a3c'); for (const [x, y] of [[-8, -72], [8, -68], [20, -56], [25, -40]]) tondo(c, x, y, 7, '#e0642a'); tondo(c, -9, -49, 6, INK); tondo(c, -7, -51, 2.2, '#fff'); ovale(c, -4, -36, 6, 4, '#ff7f9890'); c.restore();
+  } },
+  // cameretta
+  orsetto: { v: [[392, .13], [330, .13, .15], [392, .26, .3]], d(c, t, s) {
+    const m = '#c98b55', q2 = '#f3d3a6'; for (const q of [-1, 1]) { gira(c, q * 34, 8, q * -Math.abs(s(8, .9)), () => ovale(c, q * 12, 16, 13, 25, m, q * -.5)); tondo(c, q * 28, -62, 15, m); tondo(c, q * 28, -62, 8, q2); ovale(c, q * 33, 64, 21, 16, m); tondo(c, q * 38, 64, 9, q2); } ovale(c, 0, 34, 37, 41, m); ovale(c, 0, 38, 23, 27, q2); c.save(); c.translate(0, -34); c.rotate(s(5, .1)); ovale(c, 0, 0, 42, 36, m); ovale(c, 0, 13, 19, 14, q2); ovale(c, 0, 7, 7, 5, INK); occhi(c, 0, -5, 18, 5.5, t); linea(c, 'M-7 15Q0 22 7 15', INK, 3); c.restore(); forma(c, 'M0 4L-20-6V16ZM0 4L20-6V16Z', '#ec4a62');
+  } },
+  trottola: { v: [[400, .9, 0, 'triangle', .1, 900], [404, .9, .03, 'sine', .1, 908]], d(c, t, s) { gira(c, 0, 80, s(3, .13), () => {
+    rr(c, -5, -150, 10, 50, 4, '#8a6fd8'); tondo(c, 0, -148, 12, '#ffd84d'); forma(c, 'M-70-70Q-60-104 0-106 60-104 70-70 50-26 0 0-50-26-70-70Z', '#ff6f91'); c.save(); c.beginPath(); c.moveTo(-70, -70); c.quadraticCurveTo(0, -48, 70, -70); c.quadraticCurveTo(50, -26, 0, 0); c.quadraticCurveTo(-50, -26, -70, -70); c.clip(); c.fillStyle = '#4fb8e8'; c.fillRect(-80, -80, 160, 80); for (let i = -3; i < 4; i++) { const x = i * 40 + (t * 90 * mosso) % 40; tondo(c, x, -44, 9, '#fff'); } c.restore(); linea(c, 'M-69-70Q0-48 69-70', '#ffd84d', 8); linea(c, 'M-44-86Q-28-96-8-97', '#ffb3c6', 6); }); } },
+  trenino: { v: [[990, .28, 0, 'triangle', .1], [1240, .28, 0, 'triangle', .1], [990, .4, .34, 'triangle', .1], [1240, .4, .34, 'triangle', .1]], d(c, t, s) {
+    const y = -Math.abs(s(12, 3)); sbuffi(c, -44, -42, t); forma(c, `M-56 ${-38 + y}H-32L-37 ${-4 + y}H-51Z`, '#ffd84d'); rr(c, -66, -10 + y, 84, 58, [26, 4, 4, 10], '#3f8fe0'); rr(c, 8, -52 + y, 58, 100, 6, '#ec4a42'); rr(c, -0, -62 + y, 74, 15, 7, '#b8302a'); rr(c, 20, -34 + y, 34, 32, 6, '#d5f1fb'); tondo(c, -14, -12 + y, 11, '#ffd84d'); rr(c, -70, 42 + y, 142, 13, 5, '#38507a'); faccia(c, -34, 14 + y, 11, t, 5);
+    for (const [x, r] of [[-46, 17], [-10, 17], [40, 24]]) gira(c, x, 80 - r, -t * 3 * mosso, () => { tondo(c, 0, 0, r, '#ffb52e'); tondo(c, 0, 0, r * .62, '#fff0c4'); linea(c, `M${-r * .5} 0H${r * .5}M0 ${-r * .5}V${r * .5}`, '#ffb52e', 4); });
+  } },
+  paperella: { v: [[620, .12, 0, 'sawtooth', .07, 420], [600, .16, .2, 'sawtooth', .07, 380]], d(c, t, s) { gira(c, 0, 78, s(6, .13), () => {
+    forma(c, 'M-34-60Q-12-46 26-54 46-60 66-84 78-54 66-26 48 2 6 2-46 2-52-30-50-50-34-60Z', '#ffd23d'); tondo(c, -20, -88, 36, '#ffd23d'); forma(c, 'M-50-92Q-78-94-78-82-70-70-48-74Z', '#f5803c'); linea(c, 'M-74-82H-54', '#c9581c', 3); tondo(c, -30, -98, 6, INK); tondo(c, -28, -100, 2.2, '#fff'); ovale(c, -20, -82, 7, 5, '#ff7f9890'); gira(c, 0, -34, s(12, .25), () => forma(c, 'M0-8Q30-14 48-12 42 16 14 16-6 10 0-8Z', '#f2b01e')); }); } },
+  lampada: { v: [[1500, .04, 0, 'square', .06], [784, .2, .1, 'sine', .16], [1175, .4, .2, 'sine', .16]], d(c, t, s) {
+    if (t) { c.globalAlpha = .4; forma(c, 'M-46-8L-84 80H84L46-8Z', '#fff3a0'); c.globalAlpha = 1; } ovale(c, 0, 68, 38, 12, '#4a9ad0'); rr(c, -7, -14, 14, 82, 4, '#7cc0ea'); ovale(c, 0, 30, 16, 20, '#4a9ad0'); c.save(); c.translate(0, -12); c.rotate(s(6, .1)); forma(c, 'M-34-60H34L62 4Q0 18-62 4Z', t ? '#ffe27a' : '#f7b24a'); for (const [x, y] of [[-26, -34], [24, -40], [44, -8], [-46, -8]]) tondo(c, x, y, 5, '#fff8'); faccia(c, 0, -26, 12, t, 5.5); c.restore();
+  } },
+  // spazio
+  razzo: { alto: 1, v: [[90, .7, 0, 'sawtooth', .08, 420], [180, .7, 0, 'triangle', .12, 840]], d(c, t, s) {
+    c.save(); c.translate(0, t ? -10 * mosso + s(7, 5) : 0); if (t) { const f = 24 + sin(t * 30) * 8 * mosso; forma(c, `M-18 60Q0 ${70 + f * 2} 18 60Z`, '#ffb52e'); forma(c, `M-9 60Q0 ${64 + f} 9 60Z`, '#fff3a0'); } for (const q of [-1, 1]) forma(c, `M${q * 26} 14Q${q * 58} 34 ${q * 54} 72L${q * 22} 54Z`, '#ec4a62'); rr(c, -20, 48, 40, 16, 4, '#5a6785'); forma(c, 'M0-80Q40-44 34 22L26 54H-26L-34 22Q-40-44 0-80Z', '#fff'); forma(c, 'M0-80Q22-60 30-34H-30Q-22-60 0-80Z', '#ec4a62'); tondo(c, 0, -4, 21, '#4a90e0'); tondo(c, 0, -4, 15, '#bfe9fb'); faccia(c, 0, -6, 6, t, 3.4); linea(c, 'M-14 38H14', '#c7d3e6', 5); c.restore();
+  } },
+  ufo: { alto: 1, v: [0, 1, 2, 3].map(i => [500 + i % 2 * 260, .13, i * .12, 'sine', .18, 760 - i % 2 * 260]), d(c, t, s) {
+    c.save(); c.translate(s(2.5, 7), s(5, 5)); c.rotate(s(2.5, .1)); if (t) { c.globalAlpha = .35; forma(c, 'M-26 34L-50 92H50L26 34Z', '#c8ffb0'); c.globalAlpha = 1; } ovale(c, 0, -14, 38, 40, '#bfe9fb'); ovale(c, 0, -8, 22, 26, '#7fd45c'); linea(c, 'M-8-30L-13-42M8-30L13-42', '#7fd45c', 4); occhi(c, 0, -14, 9, 5, t); linea(c, 'M-5-3Q0 2 5-3', INK, 3); ovale(c, 0, 18, 78, 24, '#a486f2'); ovale(c, 0, 10, 60, 13, '#c3aefa'); for (let i = 0; i < 5; i++) tondo(c, -52 + i * 26, 22 + (2 - Math.abs(i - 2)) * 5, 6.5, (t * 5 * mosso + i | 0) % 2 ? '#ffd84d' : '#ff8fb3'); c.restore();
+  } },
+  pianeta: { alto: 1, v: [[392, .5, 0, 'sine', .14], [494, .5, .14, 'sine', .14], [587, .6, .28, 'sine', .14]], d(c, t, s) {
+    c.save(); c.rotate(-.24 + s(2, .14)); const a = (m, n) => { for (const [w, f] of [[15, '#ffd08a'], [5, '#fff0cf']]) { c.strokeStyle = f; c.lineWidth = w; c.lineCap = 'butt'; c.beginPath(); c.ellipse(0, 4, 70, 21, 0, m, n); c.stroke(); } }; a(Math.PI, TAU); tondo(c, 0, 0, 46, '#f58a5c'); c.save(); c.beginPath(); c.arc(0, 0, 46, 0, 7); c.clip(); ovale(c, -10, -30, 44, 7, '#ffb088'); ovale(c, 14, 36, 44, 7, '#d96a3f'); c.restore(); a(0, Math.PI); faccia(c, 0, -14, 14, t, 6); c.restore();
+  } },
+  satellite: { v: [0, 1, 2, 3, 4].map(i => [1320, .06, i * .13, 'square', .04]), d(c, t, s) {
+    c.save(); c.translate(0, s(3, 5)); c.rotate(s(2, .16)); linea(c, 'M-36 6H36', '#8a97b5', 8); for (const q of [-1, 1]) { rr(c, q * 56 - 24, -18, 48, 48, 5, '#3f7fd0'); linea(c, `M${q * 56 - 24} 6H${q * 56 + 24}M${q * 56} -18V30`, '#8fc4f7', 4); } rr(c, -26, -24, 52, 62, 10, '#ffd84d'); linea(c, 'M0-24V-46', '#8a97b5', 6); forma(c, 'M-30-64Q0-22 30-64Z', '#e8edf5'); tondo(c, 0, -62, 7, '#ec4a62'); faccia(c, 0, 2, 11, t, 5); if (t) for (let i = 0; i < 2; i++) { const u = (t + i * .5) % 1; c.globalAlpha = 1 - u; c.strokeStyle = '#fff'; c.lineWidth = 4; c.beginPath(); c.arc(0, -62, 12 + u * 26, -2.4, -.7); c.stroke(); c.globalAlpha = 1; } c.restore();
+  } },
+  astronauta: { v: [[440, .1, 0, 'sine', .2], [554, .1, .12, 'sine', .2], [659, .1, .24, 'sine', .2], [880, .25, .36, 'sine', .2]], d(c, t, s) {
+    c.save(); c.translate(0, -Math.abs(s(3, 12))); c.rotate(s(3, .08)); rr(c, -40, -8, 80, 56, 14, '#8a97b5'); for (const q of [-1, 1]) { rr(c, q * 17 - 13, 40, 26, 40, 10, '#e8edf5'); rr(c, q * 17 - 14, 66, 28, 14, 6, '#f58a3c'); gira(c, q * 32, 4, q > 0 ? -.4 - Math.abs(s(7, 1.6)) : .4, () => { rr(c, -10, -6, 20, 44, 10, '#e8edf5'); tondo(c, 0, 36, 11, '#f58a3c'); }); } rr(c, -31, -8, 62, 62, 16, '#fff'); rr(c, -16, 14, 32, 20, 5, '#c7d3e6'); tondo(c, -7, 24, 4, '#ec4a62'); tondo(c, 7, 24, 4, '#45ad52'); tondo(c, 0, -38, 41, '#fff'); ovale(c, 0, -36, 31, 27, '#2f4a80'); ovale(c, 0, -34, 27, 23, '#ffd9b8'); faccia(c, 0, -36, 10, t, 4.6); c.restore();
+  } },
+  // bosco
+  riccio: { v: [[700, .06, 0, 'triangle', .16], [840, .06, .1, 'triangle', .16], [700, .06, .2, 'triangle', .16], [980, .14, .3, 'triangle', .16]], d(c, t, s) {
+    for (const x of [-26, 26]) ovale(c, x + s(9, 5), 74, 13, 7, '#c98b55'); c.save(); c.translate(0, -Math.abs(s(9, 3))); c.fillStyle = '#7a5236'; c.beginPath(); for (let i = 0; i <= 22; i++) { const a = Math.PI * (1.02 + i / 22 * 1.02), r = i % 2 ? 76 : 62; c.lineTo(10 + cos(a) * r * .86, 62 + sin(a) * r * 1.15); } c.lineTo(68, 72); c.lineTo(-48, 72); c.closePath(); c.fill(); for (const [x, y] of [[0, 4], [26, 8], [46, 30], [12, 30], [30, 48]]) linea(c, `M${x} ${y}l5-13`, '#a87a54', 5);
+    forma(c, 'M-22 22Q-46 24-78 56-78 74-44 76H4Q12 40-22 22Z', '#f3d3a6'); tondo(c, -76, 56, 7, INK); ovale(c, -16, 28, 10, 11, '#c98b55'); tondo(c, -42, 46, 5.5, INK); tondo(c, -40, 44, 2, '#fff'); ovale(c, -32, 58, 7, 5, '#ff7f9890'); linea(c, 'M-66 64Q-58 70-50 64', INK, 3); c.restore();
+  } },
+  coccinella: { v: [[240, .3, 0, 'sawtooth', .05, 300], [300, .4, .3, 'sawtooth', .05, 240]], d(c, t, s) {
+    for (const x of [-20, 8, 36]) linea(c, `M${x} 60l${-5 + s(14, 4)} 16`, INK, 7); gira(c, -44, 20, s(6, .2), () => { linea(c, 'M0 0Q-6-22-20-26M6-4Q8-26-2-36', INK, 5); tondo(c, -20, -26, 6, INK); tondo(c, -2, -36, 6, INK); }); tondo(c, -46, 40, 26, INK); if (t) { c.globalAlpha = .7; gira(c, 0, 6, s(26, .3) - .3, () => ovale(c, 34, -26, 40, 15, '#dff3fb', -.5)); c.globalAlpha = 1; }
+    gira(c, -26, 30, -Math.abs(s(5, .16)), () => { forma(c, 'M-14 36Q-16-34 40-38 96-34 98 36Z', '#ec3f3f'); for (const [x, y, r] of [[14, -4, 10], [46, -16, 9], [74, 8, 10], [40, 16, 11]]) tondo(c, x, y, r, INK); }); for (const q of [-1, 1]) { ovale(c, -50 + q * 9, 36, 6.5, 8, '#fff'); tondo(c, -52 + q * 9, 37, 3.6, INK); } linea(c, 'M-56 51Q-50 56-44 51', '#fff', 3);
+  } },
+  lumaca: { v: [[300, .5, 0, 'sine', .2, 420], [420, .5, .45, 'sine', .2, 330]], d(c, t, s) {
+    const a = s(2.4, 6); forma(c, `M78 80Q66 62 30 62H-26Q-34 58-34 20L${-62 + a} 14Q${-74 + a} 80-34 80Z`, '#f2c078'); tondo(c, -50 + a, 12, 23, '#f2c078'); linea(c, `M${-60 + a} -4Q-66-18-66-30M${-42 + a} -6Q-38-20-40-32`, '#f2c078', 7); for (const x of [-66, -40]) { tondo(c, x, -34 + s(5, 3), 10, '#fff'); tondo(c, x - 2, -34 + s(5, 3), 5, INK); } linea(c, `M${-62 + a} 18Q${-54 + a} 26 ${-46 + a} 18`, INK, 3); ovale(c, -38 + a, 16, 6, 4, '#ff7f9890');
+    gira(c, 22, 22, s(3, .1), () => { tondo(c, 0, 0, 48, '#8f6be8'); tondo(c, 0, 2, 38, '#b79af5'); linea(c, 'M0 4Q-12 0-8-12 4-24 18-10 26 12 6 24-22 28-28 2-26-26-2-32', '#8f6be8', 7); });
+  } },
+  fungo: { v: [[180, .1, 0, 'sine', .24, 420], [420, .16, .16, 'sine', .2, 260]], d(c, t, s) { gira(c, 0, 80, s(4, .09), () => { c.scale(1 + s(8, .05), 1 - s(8, .06)); forma(c, 'M-24-76H24Q22-40 36-8 34 0 0 0-34 0-36-8-22-40-24-76Z', '#fff1de'); forma(c, 'M-74-68Q-66-146 0-146 66-146 74-68 40-54 0-54-40-54-74-68Z', '#ec4a42'); for (const [x, y, r] of [[-38, -92, 12], [2, -116, 14], [42, -90, 11], [6, -76, 9]]) ovale(c, x, y, r, r * .85, '#fff'); faccia(c, 0, -34, 11, t, 5); }); } },
+  gufo: { alto: 1, v: [[330, .22, 0, 'sine', .26, 300], [330, .5, .3, 'sine', .26, 280]], d(c, t, s) {
+    for (const q of [-1, 1]) gira(c, q * 32, -8, -q * Math.abs(s(8, .8)), () => ovale(c, q * 12, 30, 16, 40, '#8a5f45', q * -.16)); forma(c, 'M-46-72Q-26-56 0-56 26-56 46-72 48-50 44-38 50 76 0 76-50 76-44-38-48-50-46-72Z', '#a8785a'); ovale(c, 0, 36, 28, 34, '#f0d3b0'); for (const [x, y] of [[-11, 24], [11, 24], [0, 38], [-11, 52], [11, 52]]) linea(c, `M${x - 6} ${y}q6 7 12 0`, '#c99a72', 4); for (const q of [-1, 1]) { tondo(c, q * 19, -26, 20, '#fff1de'); ovale(c, q * 10, 75, 9, 5, '#f5a03c'); } occhi(c, 0, -26, 17, 9, t); forma(c, 'M-7-18H7L0-4Z', '#f5a03c');
+  } },
+  scoiattolo: { v: [0, 1, 2, 3].map(i => [1200 + i * 90, .05, i * .09, 'square', .045]), d(c, t, s) {
+    gira(c, 20, 66, s(5, .12), () => { forma(c, 'M-10 8Q46 14 52-34 54-72 40-94 28-126-2-122-22-112-14-92 6-96 8-76 8-40-10-24Z', '#c9602c'); linea(c, 'M14-6Q36-24 32-60 30-96 6-108', '#e88a4e', 8); }); ovale(c, 2, 42, 29, 37, '#e07a3c'); ovale(c, -8, 46, 17, 25, '#fff1de'); ovale(c, 10, 72, 26, 8, '#c9602c'); c.save(); c.translate(-14, -14 - Math.abs(s(8, 4))); forma(c, 'M-20-18L-18-44-2-26ZM6-26L20-44 24-14Z', '#c9602c'); ovale(c, 0, 0, 32, 28, '#e07a3c'); ovale(c, -6, 11, 17, 12, '#fff1de'); ovale(c, -8, 5, 5, 4, INK); occhi(c, -5, -5, 14, 5, t); linea(c, 'M-13 12Q-8 17-3 12', INK, 3); c.restore(); gira(c, -20, 32, s(14, .12), () => { ovale(c, -14, 4, 13, 14, '#b9854e'); ovale(c, -14, -6, 15, 8, '#8a5f34'); ovale(c, 4, 6, 15, 7, '#c9602c', -.2); });
+  } },
+};
+
+/* ===== Le scene: righe = altezza dei piani su cui poggiano gli oggetti ===== */
+const ripiani = (c, w, a, f, g) => { for (const y of a) { rr(c, 24, y - 3, w - 48, 20, 8, f); rr(c, 24, y + 11, w - 48, 6, 3, g); for (const x of [70, w - 90]) forma(c, `M${x} ${y + 17}h20l-10 24z`, g); } };
+const SCENE = [
+  { nome: 'cucina', cose: ['pentola', 'cucchiaio', 'banana'], balla: [523, 659, 784, 659], fondo(c, w, h, righe) {
+    c.fillStyle = '#fbe3c0'; c.fillRect(0, 0, w, h); for (let y = 0, j = 0; y < h; y += 60, j++) for (let x = -(j % 2) * 40; x < w; x += 80) rr(c, x + 3, y + 3, 74, 54, 6, (x + y) % 3 ? '#fdecd2' : '#fff3e0'); for (let i = 0; i * 34 < w; i++) forma(c, `M${i * 34} 0h34v26q-17 22-34 0z`, i % 2 ? '#fff' : '#ff8f7a'); ripiani(c, w, righe, '#c98b55', '#a86d3a'); } },
+  { nome: 'fattoria', cose: ['mucca', 'gallina', 'trattore', 'girasole'], balla: [392, 494, 587, 494], fondo(c, w, h, righe, t) {
+    const o = Math.min(righe[0] - 70, h * .5); cielo(c, w, o + 60, '#7fd0f7', '#d9f3fb'); tondo(c, w - 90, 110, 44, '#ffe06b'); nuvola(c, (w * .16 + t * 9) % (w + 200) - 60, 120, 1); nuvola(c, (w * .6 + t * 6) % (w + 200) - 60, 90, .8); ovale(c, w * .15, o + 60, w * .4, 100, '#aee082'); ovale(c, w * .8, o + 60, w * .5, 120, '#9bd672'); const x = w * .5; forma(c, `M${x - 62} ${o - 30}L${x} ${o - 80}L${x + 62} ${o - 30}V${o + 50}H${x - 62}Z`, '#e8806a'); rr(c, x - 22, o - 6, 44, 56, 4, '#fff1de'); c.fillStyle = '#84cc5a'; c.fillRect(0, o + 34, w, h); for (let i = 0; i < 40; i++) { const u = rnd(i) * w, v = o + 60 + rnd(i + 40) * (h - o - 60); linea(c, `M${u - 8} ${v - 10}L${u} ${v}L${u + 7} ${v - 11}`, '#6ab744', 4); } } },
+  { nome: 'mare', cose: ['balena', 'polpo', 'tartaruga', 'cavalluccio'], balla: [440, 523, 659, 523], fondo(c, w, h, righe, t) {
+    cielo(c, w, h, '#8be0f2', '#3fa3d8'); for (let i = 0; i < 5; i++) { c.globalAlpha = .16; const x = w * (i + .3) / 5; forma(c, `M${x} 0h60l70 ${h}h-150z`, '#fff'); } c.globalAlpha = 1; c.beginPath(); const y = righe[righe.length - 1] - 26; c.moveTo(0, h); for (let x = 0; x < w + 30; x += 30) c.lineTo(x, y + sin(x / 90) * 14); c.lineTo(w, h); c.fillStyle = '#f5dc9a'; c.fill(); for (let i = 0; i < 7; i++) { const x = (rnd(i) * .9 + .05) * w, a = sin(t * 1.6 + i) * 10; linea(c, `M${x} ${y + 24}Q${x + 18} ${y - 20} ${x + a} ${y - 52}T${x + a * 2} ${y - 100}`, i % 2 ? '#4fc08a' : '#69d29e', 12); } for (let i = 0; i < 14; i++) { const u = (rnd(i + 3) + t * .05) % 1; c.globalAlpha = .55; tondo(c, rnd(i) * w + sin(t + i) * 6, h * (1 - u), 4 + rnd(i + 8) * 8, '#e6fbff'); } c.globalAlpha = 1; } },
+  { nome: 'cameretta', cose: ['orsetto', 'trottola', 'trenino', 'paperella', 'lampada'], balla: [523, 587, 659, 784], fondo(c, w, h, righe) {
+    c.fillStyle = '#c9e9d8'; c.fillRect(0, 0, w, h); for (let y = 30, j = 0; y < h; y += 70, j++) for (let x = (j % 2) * 45 + 20; x < w; x += 90) stella(c, x, y, 9, '#dcf4e7'); for (let i = 0; i * 62 < w; i++) forma(c, `M${i * 62 + 6} ${8 + sin(i) * 4}h50l-25 40z`, ['#ff9db5', '#ffd84d', '#7cc0ea', '#b79af5'][i % 4]); ripiani(c, w, righe, '#fff', '#d5dfe8'); } },
+  { nome: 'spazio', cose: ['razzo', 'ufo', 'pianeta', 'satellite', 'astronauta'], balla: [392, 523, 659, 784], fondo(c, w, h, righe, t) {
+    cielo(c, w, h, '#7f8ff0', '#c29af0'); for (let i = 0; i < 50; i++) { c.globalAlpha = .6 + sin(t * 2 + i) * .4; tondo(c, rnd(i) * w, rnd(i + 60) * h, 2 + rnd(i + 9) * 2.5, '#fff'); } c.globalAlpha = 1; for (let i = 0; i < 7; i++) stella(c, rnd(i + 5) * w, rnd(i + 31) * h * .7 + 20, 11, '#fff1a8', sin(t + i) * .3); const y = righe[righe.length - 1] - 34; ovale(c, w / 2, y + h, w * .9, h, '#e2d6f5'); for (let i = 0; i < 7; i++) ovale(c, rnd(i + 2) * w, y + 40 + rnd(i + 12) * 90, 34, 11, '#cbbce8'); } },
+  { nome: 'bosco', cose: ['riccio', 'coccinella', 'lumaca', 'fungo', 'gufo', 'scoiattolo'], balla: [440, 554, 659, 880], fondo(c, w, h, righe, t) {
+    cielo(c, w, h, '#ffe2b0', '#d9efc0'); const o = Math.min(righe[0] - 50, h * .5); for (let i = 0; i * 96 < w + 60; i++) { const x = i * 96 + rnd(i) * 30, f = ['#a5d08a', '#94c47a', '#f0bd72', '#b6d892'][i % 4]; rr(c, x - 9, o - 90, 18, 160, 5, '#c29a78'); tondo(c, x, o - 130, 56, f); tondo(c, x - 34, o - 96, 36, f); tondo(c, x + 34, o - 96, 36, f); } righe.forEach((y, i) => { ovale(c, w * (i % 2 ? .3 : .7), y + 60, w * .95, 110, i % 2 ? '#93cc6c' : '#a5d67c'); c.fillStyle = i % 2 ? '#93cc6c' : '#a5d67c'; c.fillRect(0, y + 50, w, h); }); for (let i = 0; i < 9; i++) { const u = (rnd(i) + t * .04) % 1; ovale(c, rnd(i + 4) * w + sin(t + i) * 22, u * h, 9, 5, i % 2 ? '#f09a4a' : '#e8c04a', t + i); } } },
+];
+
+/* ===== Ombre: l'oggetto fermo, disegnato in una tela e riempito di un solo colore, così la sagoma è esatta ===== */
+const RIS = 3, LATO = 210, TELE = {};
+const fermo0 = () => 0, vivo = t => (v, a) => sin(t * v) * a * mosso * Math.min(1, t * 3);
+function tela(n, f) {
+  const k = n + (f || ''); if (TELE[k]) return TELE[k]; const o = document.createElement('canvas'); o.width = o.height = LATO * RIS; const c = o.getContext('2d'); c.scale(RIS, RIS); c.translate(LATO / 2, LATO / 2); COSE[n].d(c, 0, fermo0);
+  if (f) { c.globalCompositeOperation = 'source-in'; c.fillStyle = f; c.fillRect(-LATO, -LATO, LATO * 2, LATO * 2); } return TELE[k] = o;
+}
+function metti(c, n, x, y, k, o = {}) { // o: ombra (colore), t (vivo da), a (rotazione), alfa
+  c.save(); c.translate(x, y); c.scale(k, k); if (o.a) c.rotate(o.a); if (o.alfa != null) c.globalAlpha = o.alfa; if (o.t) COSE[n].d(c, o.t, vivo(o.t)); else c.drawImage(tela(n, o.ombra), -LATO / 2, -LATO / 2, LATO, LATO); c.restore();
+}
+const suono = (n, v = 1) => COSE[n].v.forEach(([f, d, a = 0, tipo = 'triangle', q = .16, z = 0]) => nota(f, d, a, tipo, q * v, z));
+
+/* ===== Stato ===== */
+const KEY = 'ombremisteriose-1'; let T = 0, dove = 0, modo = 'gioca', mt = 0, inerte = 0, primo = true, cose = [], righe = [300], scelta = null, stelle = [], vass = { y: 0, h: 150 }, dita = new Map(), giu = 0, teatro = null, recenti = [];
+try { dove = (JSON.parse(localStorage.getItem(KEY)) || {}).scena | 0; } catch (e) { } if (!SCENE[dove]) dove = 0;
+const salva = () => { try { localStorage.setItem(KEY, JSON.stringify({ scena: dove })); } catch (e) { } };
+const fatte = () => cose.filter(o => o.vivo).length;
+
+/* ===== Disposizione: si sceglie il numero di righe che fa venire gli oggetti più grandi ===== */
+const pianta = () => {
+  const w = Base.w, h = Base.h, n = cose.length, festa = modo === 'festa', stretto = w < h, r2 = stretto && n > 4, hv = r2 ? 252 : 152; vass = { y: h - hv, h: hv, righe: r2 ? 2 : 1 };
+  const su = festa ? Math.max(130, h * .24) : 52, giuY = festa ? h - Math.max(126, h * .2) : h - hv - 34, H = giuY - su; let m = null;
+  for (let R = 1; R <= 3; R++) { if (festa && R !== righe.length) continue;  const C = Math.ceil(n / R), k = Math.min((w - 40) / C / 172, H / R / 178, 2); if (!m || k > m.k * 1.04) m = { R, C, k }; }
+  const alti = [...cose].sort((a, b) => (COSE[b.n].alto | 0) - (COSE[a.n].alto | 0) || a.caso - b.caso), passo = H / m.R; let i = 0; const nuove = [];
+  for (let r = 0; r < m.R; r++) { const q = Math.floor(n / m.R) + (r >= m.R - n % m.R ? 1 : 0), base = su + passo * (r + 1) - Math.max(0, passo - 178 * m.k) * (m.R > 1 ? .3 : .22); nuove.push(base); for (let j = 0; j < q; j++) { const o = alti[i++]; o.ox = w / 2 + (j - (q - 1) / 2) * Math.min((w - 40) / q, 178 * m.k * 1.5); o.oy = base - 80 * m.k; o.ok = m.k; } }
+  return nuove;
+};
+let mete = [300];
+function sistema(subito) { mete = pianta(); if (subito || righe.length !== mete.length) righe = [...mete]; if (subito) for (const o of cose) { o.sx = o.ox; o.sy = o.oy; o.sk = o.ok; } }
+function posto(o) { // dove sta l'oggetto nel vassoio: chi resta si stringe al centro
+  const v = cose.filter(x => !x.vivo).sort((a, b) => a.ordine - b.ordine), i = v.indexOf(o), R = vass.righe > 1 && v.length > 3 ? 2 : 1, C = Math.ceil(v.length / R), r = i / C | 0, q = Math.min(C, v.length - r * C), p = Math.min(168, (Base.w - 50) / C), a = vass.righe > 1 ? 118 : 138;
+  return [Base.w / 2 + (i % C - (q - 1) / 2) * p, vass.y + vass.h / 2 + (r - (R - 1) / 2) * a, Math.min(p, a) / 172];
+}
+function comincia(n) {
+  dove = n; salva(); modo = 'gioca'; mt = inerte = 0; scelta = null; dita.clear(); stelle = []; teatro = null; const or = mescola(SCENE[n].cose);
+  cose = SCENE[n].cose.map(c => ({ n: c, caso: Math.random(), ordine: or.indexOf(c), vivo: 0, preso: false, volo: null, scossa: 0, x: 0, y: 0, k: 1 })); sistema(true);
+  const f = cose.map(o => o.ox).sort((a, b) => a - b).join(), g = [...cose].sort((a, b) => a.ox - b.ox).map(o => o.ordine); if (f && g.every((v, i) => v === i)) for (const o of cose) o.ordine = cose.length - 1 - o.ordine; // mai già in fila
+  for (const o of cose) { [o.x, , o.k] = posto(o); o.y = Base.h + 120; } Base.passi(0, cose.length); [392, 494, 587].forEach((f, i) => nota(f, .15, i * .09));
+}
+function brilla(x, y, n = 16) { for (let i = 0; i < (mosso ? n : 4); i++) { const a = Math.random() * TAU, v = 90 + Math.random() * 220; stelle.push({ x, y, vx: cos(a) * v, vy: sin(a) * v - 60, l: 1, r: 8 + Math.random() * 9, f: ['#ffd84d', '#ff8fb3', '#fff', '#8fd3f4'][i % 4] }); } }
+
+/* ===== Mosse ===== */
+function prova(o, x, y, preciso) { // l'oggetto è stato lasciato in x,y (o mandato lì con un tocco)
+  const l = 172 * o.ok, d = Math.hypot(o.sx - x, o.sy - y); scelta = null;
+  if (preciso ? preciso === o : d < l * AGGANCIO) { o.volo = { x0: o.x, y0: o.y, k0: o.k, x: o.sx, y: o.sy, k: o.sk, t: 0, d: preciso ? .45 : .2, fine() { o.vivo = .001; o.scossa = 1; suono(o.n); brilla(o.sx, o.sy); primo = false; Base.passi(fatte(), cose.length); if (cose.every(v => v.vivo)) { modo = 'ultimo'; mt = 0; } } }; return; }
+  const altra = preciso || cose.filter(v => !v.vivo && Math.hypot(v.sx - x, v.sy - y) < l * .55)[0]; // ombra diversa: si misura e torna
+  if (altra) { const va = { x0: o.x, y0: o.y, k0: o.k, x: altra.sx, y: altra.sy, k: o.sk, t: 0, d: preciso ? .45 : .15, fine() { altra.scossa = 1; nota(392, .1, 0, 'sine', .14, 520); nota(520, .12, .14, 'sine', .14, 440); o.volo = { ferma: 1, x0: o.x, y0: o.y, k0: o.k, x: o.x, y: o.y, k: o.k, t: 0, d: .55, fine: () => torna(o) }; } }; o.volo = va; } else torna(o);
+}
+function torna(o) { o.volo = null; o.ritorno = 1; }
+const vicino = (x, y, lista, f) => { let b = null, m = 1e9; for (const o of lista) { const [ox, oy, r] = f(o), d = Math.hypot(ox - x, oy - y); if (d < r && d < m) { m = d; b = o; } } return b; };
+function tocca(id, x, y) {
+  inerte = 0; giu = T; if (modo === 'teatro') return toccaTeatro(x, y); if (modo !== 'gioca') return;
+  const o = vicino(x, y, cose.filter(o => !o.vivo && !o.preso && !o.volo), o => [o.x, o.y, Math.max(74, 100 * o.k)]);
+  if (o) { o.preso = true; o.ritorno = 0; dita.set(id, { o, x, y, dx: o.x - x, dy: o.y - y, mosso: false }); nota(560, .07, 0, 'sine', .14, 720); return; }
+  const v = vicino(x, y, cose.filter(o => o.vivo), o => [o.sx, o.sy, 84 * o.sk]); if (v) { v.scossa = 1; suono(v.n); return; }
+  const m = vicino(x, y, cose.filter(o => !o.vivo), o => [o.sx, o.sy, 100 * o.sk]); if (m) { if (scelta && !scelta.volo) { prova(scelta, 0, 0, m); } else { m.scossa = 1; nota(300, .1, 0, 'sine', .14, 360); } } else scelta = null;
+}
+function sposta(id, x, y) { const d = dita.get(id); if (!d) return; inerte = 0; if (Math.hypot(x - d.x, y - d.y) > 14) d.mosso = true; if (d.mosso) { d.o.x = x + d.dx; d.o.y = y + d.dy; } }
+function molla(id, annulla) { const d = dita.get(id); if (!d) return; dita.delete(id); d.o.preso = false; inerte = 0; if (annulla) return torna(d.o); if (d.mosso) prova(d.o, d.o.x, d.o.y); else { scelta = scelta === d.o ? null : d.o; } }
+
+/* ===== Il teatro delle ombre ===== */
+function apriTeatro() { modo = 'teatro'; mt = 0; teatro = { n: 0, bersagli: mescola(recenti).slice(0, OMBRE_TEATRO) }; giroTeatro(); }
+function giroTeatro() { const T0 = teatro, b = T0.bersagli[T0.n], altri = mescola(recenti.filter(x => x !== b)).slice(0, 2); Object.assign(T0, { b, opz: mescola([b, ...altri]).map(n => ({ n, scossa: 0, su: 0 })), scelto: null, st: 0, svelato: 0, acceso: 0 }); inerte = 0; Base.passi(T0.n, T0.bersagli.length); nota(1500, .04, .3, 'square', .05); nota(330, .3, .4, 'sine', .14, 440); }
+function scenaTeatro() { const w = Base.w, h = Base.h, k = Math.min(1, (w - 40) / 3 / 178, h * .27 / 178), H = 178 * k, y = h - H / 2 - 16, W = Math.min(w - 50, w < h ? 560 : 760), alto = Math.min(h - H - 150, 500), y0 = Math.max(34, (h - H - 90 - alto) / 2); return { w, h, k, y, W, x0: (w - W) / 2, y0, H: alto, ky: Math.min(alto / 205, W * .42 / 178), px: i => w / 2 + (i - 1) * Math.min((w - 30) / 3, 230), torcia: y0 + alto + 48 }; }
+function toccaTeatro(x, y) {
+  const q = teatro, s = scenaTeatro(); if (q.scelto || q.acceso < .8) return; const i = q.opz.findIndex((o, i) => Math.abs(x - s.px(i)) < 100 * s.k && Math.abs(y - s.y) < 100 * s.k); if (i < 0) return;
+  q.scelto = q.opz[i]; q.st = 0; nota(560, .1, 0, 'sine', .14, 840); if (q.scelto.n === q.b) setTimeout(() => { if (teatro !== q) return; suono(q.b); brilla(s.w / 2, s.y0 + s.H / 2, 22); [523, 659, 784].forEach((f, j) => nota(f, .2, .5 + j * .1)); Base.passi(q.n + 1, q.bersagli.length); }, 900);
+}
+function passoTeatro(dt) {
+  const q = teatro; q.acceso = Math.min(1, q.acceso + dt * 1.4); if (!q.scelto) return; q.st += dt; const giusto = q.scelto.n === q.b; q.scelto.su = verso(q.scelto.su, !giusto && q.st > 2.3 ? 0 : 1, dt * 7);
+  if (giusto) { if (q.st > .9) q.svelato += dt; if (q.st > 3.4) { q.n++; if (q.n < q.bersagli.length) giroTeatro(); else festeggia(); } } else if (q.st > 2.8) { q.scelto.fuori = 1; q.scelto.su = 0; q.scelto = null; }
+}
+function disegnaTeatro(c) {
+  const q = teatro, s = scenaTeatro(), { w, h } = s, cx = w / 2, cy = s.y0 + s.H / 2, a = dolce(q.acceso), giusto = q.scelto && q.scelto.n === q.b; cielo(c, w, h, '#3a2b66', '#5a4590'); for (let i = 0; i < 26; i++) tondo(c, rnd(i) * w, rnd(i + 30) * h, 2.5, '#ffffff40');
+  rr(c, 0, h - 40 * s.k, w, 80, 0, '#6b4a36'); rr(c, 0, h - 40 * s.k, w, 10, 0, '#8a6248');
+  rr(c, s.x0 - 16, s.y0 - 14, s.W + 32, s.H + 28, 20, '#a86d3a'); rr(c, s.x0, s.y0, s.W, s.H, 8, '#8d7fb0'); c.save(); c.beginPath(); c.roundRect(s.x0, s.y0, s.W, s.H, 8); c.clip();
+  c.globalAlpha = a; ovale(c, cx, cy, s.W * .62, s.H * .75, '#e8cf94'); ovale(c, cx, cy, s.W * .5, s.H * .6, '#ffeeb8'); c.globalAlpha = 1;
+  const conf = q.scelto && !giusto ? dolce(lim(q.scelto.su * 1.2 - .2)) : 0, L = s.W * .208 * conf, dond = sin(T * 1.7) * .035 * mosso, k = s.ky * (1 + sin(T * 2.3) * .015 * mosso);
+  if (q.svelato) metti(c, q.b, cx, cy, s.ky * (1 + .12 * Math.exp(-q.svelato * 5)), { t: q.svelato + .01 }); else metti(c, q.b, cx + L, cy, k, { ombra: BUIO, a: dond, alfa: a });
+  if (conf > .02) metti(c, q.scelto.n, cx - L, cy, k, { ombra: '#8a5a3a', a: -dond, alfa: conf });
+  for (const v of [-1, 1]) { const X = v < 0 ? s.x0 : s.x0 + s.W, l = s.W * (.5 - .42 * a); for (let i = 0; i < 4; i++) { const z = l / 4; rr(c, v < 0 ? X + i * z : X - (i + 1) * z, s.y0 - 6, z + 1, s.H + 12, [0, 0, 14, 14], i % 2 ? '#c93f56' : '#e2566c'); } } c.restore();
+  for (let i = 0; i < 9; i++) { const z = (s.W + 32) / 9; rr(c, s.x0 - 16 + i * z, s.y0 - 22, z + 1, 34, [6, 6, 18, 18], i % 2 ? '#c93f56' : '#e2566c'); }
+  c.globalAlpha = .2 * a; forma(c, `M${cx - 22} ${s.torcia - 26}L${cx - s.W * .42} ${s.y0 + s.H + 14}H${cx + s.W * .42}L${cx + 22} ${s.torcia - 26}Z`, '#ffeeb8'); c.globalAlpha = 1; forma(c, `M${cx - 30} ${s.torcia - 32}H${cx + 30}L${cx + 14} ${s.torcia - 6}V${s.torcia + 22}H${cx - 14}V${s.torcia - 6}Z`, '#4fb8e8'); ovale(c, cx, s.torcia - 32, 30, 8, a > .3 ? '#fff6c8' : '#8a97b5'); tondo(c, cx, s.torcia + 6, 5, '#ffd84d');
+  q.opz.forEach((o, i) => { const x = s.px(i), su = o.su * 18, k = s.k * (1 + o.su * .08); c.globalAlpha = o.fuori && !o.su ? .55 : 1; ovale(c, x, s.y + 82 * s.k, 62 * s.k, 10, '#00000040'); c.globalAlpha = 1; metti(c, o.n, x, s.y - su - Math.max(0, sin(T * 2.4 - i * .8)) * 5 * mosso * (q.scelto ? 0 : 1), k, { alfa: o.fuori && !o.su ? .6 : 1 }); });
+  if (!q.scelto && inerte > AIUTO) { const i = q.opz.findIndex(o => o.n === q.b); Base.mano(c, s.px(i), s.y + 10 + Math.abs(sin(T * 4)) * 14); }
+}
+
+/* ===== Aggiornamento ===== */
+function festeggia() { modo = 'festa'; mt = 0; teatro = null; sistema(); const n = (dove + 1) % SCENE.length; Base.fanfara(); Base.fine(() => comincia(n)); }
+function passo(dt) {
+  T += dt; mt += dt; if (!dita.size) inerte += dt;
+  for (const b of stelle) { b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 300 * dt; b.l -= dt * 1.3; } stelle = stelle.filter(b => b.l > 0);
+  if (modo === 'teatro') return passoTeatro(dt);
+  righe = righe.map((y, i) => verso(y, mete[i], dt * 5));
+  for (const o of cose) {
+    o.sx = verso(o.sx, o.ox, dt * 5); o.sy = verso(o.sy, o.oy, dt * 5); o.sk = verso(o.sk, o.ok, dt * 5); o.scossa = Math.max(0, o.scossa - dt * 1.7); if (o.vivo) { o.vivo += dt; continue; }
+    if (o.preso) { o.k = verso(o.k, o.sk * 1.04, dt * 10); continue; }
+    if (o.volo) { const v = o.volo; v.t += dt; const u = dolce(lim(v.t / v.d)); o.x = v.x0 + (v.x - v.x0) * u; o.y = v.y0 + (v.y - v.y0) * u - (v.ferma ? 0 : sin(u * Math.PI) * 40); o.k = v.k0 + (v.k - v.k0) * u; if (v.t >= v.d) { o.volo = null; v.fine(); } continue; }
+    const [x, y, k] = posto(o), sc = scelta === o; if (o.ritorno) { o.ritorno += dt; if (Math.hypot(o.x - x, o.y - y) < 12) o.ritorno = 0; } o.x = verso(o.x, x, dt * 6); o.y = verso(o.y, y - (sc ? 16 : 0), dt * 6); o.k = verso(o.k, k * (sc ? 1.14 : 1), dt * 8);
+  }
+  if (modo === 'ultimo' && mt > 1.1) { modo = 'viva'; mt = 0; const S = SCENE[dove].balla; for (let i = 0; i < 12; i++) { nota(S[i % 4] * (i > 7 ? 1.335 : 1), .2, i * .2); if (i % 2 === 0) nota(S[0] / 2, .16, i * .2, 'sine', .2); } nota(S[0] * 2, .5, 2.4); recenti = [...(dove % 2 ? recenti : []), ...SCENE[dove].cose]; }
+  if (modo === 'viva' && mt > FESTA) { if (dove % 2) apriTeatro(); else festeggia(); }
+}
+
+/* ===== Disegno ===== */
+function disegna(c) {
+  const { w, h } = Base; if (modo === 'teatro') disegnaTeatro(c); else {
+    const balla = modo === 'viva' || modo === 'festa', s0 = SCENE[dove]; s0.fondo(c, w, h, righe, T * mosso);
+    cose.forEach((o, i) => { if (o.vivo) return; const tr = sin(o.scossa * 26) * o.scossa * .1 * mosso, puls = scelta ? 1 + sin(T * 5 + i) * .025 * mosso : 1; metti(c, o.n, o.sx, o.sy, o.sk * puls, { ombra: BUIO, a: tr, alfa: .92 }); });
+    [...cose].sort((a, b) => a.sy - b.sy).forEach((o, i) => { if (!o.vivo) return; const b = 1 + sin(o.scossa * Math.PI) * .14, sb = balla ? Math.abs(sin(T * 7.8 + i * .9)) * 16 * mosso * Math.min(1, mt * 2) : 0; metti(c, o.n, o.sx, o.sy - sb * o.sk, o.sk * b, { t: o.vivo }); });
+    const v = modo === 'gioca' ? 0 : dolce(lim(modo === 'ultimo' ? mt / 1.1 : 1)); // il vassoio, che alla fine scende
+    if (v < 1) { const y = vass.y + v * (vass.h + 30); rr(c, 10, y + 4, w - 20, vass.h + 40, 34, '#00000030'); rr(c, 10, y - 4, w - 20, vass.h + 40, 34, '#9477db'); rr(c, 22, y + 8, w - 44, vass.h - 18, 26, '#f4eeff'); }
+    const su = [...cose].filter(o => !o.vivo).sort((a, b) => (a.preso || a.volo ? 1 : 0) - (b.preso || b.volo ? 1 : 0));
+    for (const o of su) { const sal = o.ritorno ? Math.abs(sin(o.ritorno * 13)) * 26 * mosso : 0; if (scelta === o) for (const q of [0, 1, 2, 3, 4, 5]) stella(c, o.x + cos(T * mosso + q * TAU / 6) * 82 * o.k, o.y + sin(T * mosso + q * TAU / 6) * 82 * o.k, 10, '#ffb52e'); if (o.preso) metti(c, o.n, o.x + 8, o.y + 12, o.k, { ombra: '#000', alfa: .16 }); metti(c, o.n, o.x, o.y - sal, o.k, { a: o.volo && o.volo.ferma ? sin(T * 26) * .08 * mosso : 0 }); }
+    if (modo === 'gioca' && inerte > (primo ? 2.2 : AIUTO) && !scelta) { const o = cose.filter(o => !o.vivo && !o.volo).sort((a, b) => a.ordine - b.ordine)[0]; if (o) { const u = (T * .42) % 1, m = dolce(lim((u - .15) / .6)), x = o.x + (o.sx - o.x) * m, y = o.y + (o.sy - o.y) * m; if (u > .15) metti(c, o.n, x, y, o.k + (o.sk - o.k) * m, { alfa: .5 }); Base.mano(c, x + 6, y + 4); } }
+    if (modo === 'gioca' && scelta && inerte > AIUTO * .6) Base.mano(c, scelta.sx, scelta.sy + Math.abs(sin(T * 4)) * 14);
+  }
+  for (const b of stelle) stella(c, b.x, b.y, b.r * Math.min(1, b.l * 2), b.f, b.l * 5);
+}
+
+/* ===== Dita ===== */
+Base.avvia({ titolo: 'Ombre Misteriose', passo, disegna, misura() { if (cose.length) sistema(true); } });
+Base.canvas.addEventListener('pointerdown', e => { e.preventDefault(); try { Base.canvas.setPointerCapture(e.pointerId); } catch (_) { } tocca(e.pointerId, ...Base.punto(e)); });
+Base.canvas.addEventListener('pointermove', e => sposta(e.pointerId, ...Base.punto(e)));
+Base.canvas.addEventListener('pointerup', e => molla(e.pointerId)); Base.canvas.addEventListener('pointercancel', e => molla(e.pointerId, true));
+comincia(dove);
+</script>
+</body>
+</html>

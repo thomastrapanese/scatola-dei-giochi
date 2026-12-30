@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Bagnetto Splash</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&display=swap">
+</head>
+<body>
+<script src="../../shell/plugin.js"></script>
+<script src="../../shell/base.js"></script>
+<script src="../../shell/animali.js"></script>
+<script src="../../shell/banda.js"></script>
+<script>
+/* Un animale infangato si tuffa nella vasca: si insapona, si sciacqua, si asciuga e gli si mette un accessorio. */
+
+/* ===== Cose facili da cambiare ===== */
+const QUANTI = 4;        // animali da lavare prima della foto di gruppo
+const BASTA = .82;       // quanta parte va strofinata prima che il resto si completi da solo (1 = tutto)
+const PENNELLO = 15;     // grandezza di spugna, doccia e asciugamano (l'animale è largo 100)
+const AIUTO = 4;         // secondi senza tocchi prima che arrivi la manina
+const BOLLE = 12;        // bolle di sapone in volo, al massimo
+
+const { tondo, ovale, forma, linea, nota } = Base, INK = '#22304a', TAU = Math.PI * 2, sin = Math.sin, mosso = Base.calmo ? 0 : 1;
+const lim = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), dolce = t => t * t * (3 - 2 * t), mix = (a, b, t) => a + (b - a) * t;
+const rnd = i => { const s = sin(i * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
+const rett = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
+const mescola = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const posa = (c, x, y, k, a, f) => { c.save(); c.translate(x, y); c.rotate(a); c.scale(k, k); f(c); c.restore(); };
+const tela = (w, h) => { const c = document.createElement('canvas'); c.width = Math.ceil(w); c.height = Math.ceil(h); return c; };
+
+/* ===== Animali: occhi [x, y], cima della testa, colori di corpo e pancia, punti sulle orecchie (il lato destro è a specchio) ===== */
+const CHI = {
+  gatto: { oc: [36, 48], cima: 28, corpo: '#f59a3c', pancia: '#fff1de', or: [[25, 27]] },
+  cane: { oc: [37, 47], cima: 24, corpo: '#c98b55', pancia: '#fff1de', or: [[19, 42], [19, 60]] },
+  coniglio: { oc: [38, 57], cima: 37, corpo: '#ffffff', pancia: '#ffe3ea', or: [[34, 12], [35, 25]] },
+  maiale: { oc: [33, 46], cima: 26, corpo: '#ffabbd', pancia: '#ffd0da', or: [[24, 25]] },
+  rana: { oc: [31, 30], cima: 29, corpo: '#58b947', pancia: '#bfe89a', or: [[30, 22]] },
+  leone: { oc: [39, 49], cima: 24, corpo: '#f7b844', pancia: '#ffe7ad', or: [[22, 28], [40, 19], [16, 50]] },
+  elefante: { oc: [38, 42], cima: 19, corpo: '#a3b1d6', pancia: '#c9d3ee', or: [[13, 40], [15, 56]] },
+  panda: { oc: [37, 49], cima: 25, corpo: '#2b2440', pancia: '#ffffff', or: [[24, 25]] },
+  pulcino: { oc: [36, 50], cima: 24, corpo: '#ffd84d', pancia: '#fff0ae', or: [] },
+  mucca: { oc: [37, 46], cima: 21, corpo: '#ffffff', pancia: '#f9c6bd', or: [[14, 41]] },
+  pinguino: { oc: [37, 48], cima: 21, corpo: '#36466e', pancia: '#ffffff', or: [] },
+  volpe: { oc: [35, 51], cima: 25, corpo: '#e8602c', pancia: '#fff1de', or: [[21, 26]] },
+};
+for (const n in CHI) {
+  const i = CHI[n].img = new Image(); i.onload = () => { CHI[n].pronta = true; CHI[n].posa = null; };
+  i.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 100 100">${ANIMALI[n][1]}</svg>`);
+}
+const ALTO = 150, BORDO = 112;     // l'animale intero è 100x150; il bordo della vasca lo copre da 112 in giù
+
+function dipingi(c, n) {           // animale pulito, in unità 100x150
+  const a = CHI[n], bordo = '#22304a1c';
+  for (const s of [-1, 1]) { ovale(c, 50 + s * 14, 143, 13, 6.5, a.corpo); ovale(c, 50 + s * 14, 143, 13, 6.5, bordo); ovale(c, 50 + s * 29, 107, 8, 17, a.corpo, s * -.5); ovale(c, 50 + s * 29, 107, 8, 17, bordo, s * -.5); }
+  ovale(c, 50, 112, 29, 33, a.corpo); ovale(c, 50, 116, 19, 25, a.pancia); ovale(c, 50, 86, 24, 8, bordo);
+  if (a.pronta) c.drawImage(a.img, 0, 0, 100, 100);
+}
+function pulito(n) {               // la stessa cosa, già pronta su una tela alla misura giusta
+  const a = CHI[n], R = lim(K * scala(), 2, 8);
+  if (!a.posa || a.R !== R) { a.R = R; a.posa = tela(100 * R, ALTO * R); const c = a.posa.getContext('2d'); c.scale(R, R); dipingi(c, n); }
+  return a.posa;
+}
+const scala = () => Base.canvas.width / Base.w;
+
+/* ===== Accessori: centrati in 0,0 e larghi circa 50 ===== */
+const TINTE = [['#ff5f8f', '#d93a6c'], ['#ffb52e', '#dd8a10'], ['#8a6cf0', '#6547cc'], ['#36b36b', '#22884c'], ['#3d9be9', '#2374bd'], ['#f0563f', '#c4351f']];
+const ACCESSORI = {
+  fiocco(c, [a, b]) { for (const s of [-1, 1]) { c.save(); c.scale(s, 1); forma(c, 'M2 0C8-18 24-20 27-14Q30 0 27 14C24 20 8 18 2 0Z', a); linea(c, 'M8-2L19-7M8 3L19 7', b, 2.4); c.restore(); } rett(c, -6, -7, 12, 14, 5, b); },
+  cappellino(c, [a, b]) { forma(c, 'M-22 6A22 22 0 0 1 22 6Z', a); forma(c, 'M-8 6Q-9-10 0-16Q9-10 8 6Z', '#ffffff66'); rett(c, -24, 3, 60, 8, 4, b); tondo(c, 0, -17, 4.5, b); },
+  occhiali(c, [a], d = 14) { for (const s of [-1, 1]) { const r = Math.min(12, d); tondo(c, s * d, 0, r, a); tondo(c, s * d, 0, r - 3.2, '#22304ad0'); linea(c, `M${s * d - 4} -1l5-5`, '#ffffffb0', 2.4); } linea(c, `M${-d + 11} -2q${d - 11}-5 ${d * 2 - 22} 0`, a, 4); },
+};
+// il suo accessorio di sempre (casco, corona, sciarpa...), da shell/banda.js; il numero è l'altezza a cui sta il suo centro
+const SUOI = { gatto: 89, elefante: 16, coniglio: 40, panda: 19, rana: 91, pinguino: 20, cane: 18, maiale: 17, leone: 15, pulcino: 91 }, SEGNI = {};
+for (const n in SUOI) SEGNI[n] = BANDA.foto(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${BANDA.segno(n)}</svg>`, 800);
+ACCESSORI.suo = c => { c.scale(.78, .78); c.drawImage(SEGNI[tipo], -50, -SUOI[tipo], 100, 100); };
+function indossa(c, n, acc) {      // in unità dell'animale
+  if (!acc) return; const a = CHI[n], [x, y] = a.oc, [t, col, su] = acc;
+  if (t === 'suo') posa(c, 50, SUOI[n], su, 0, c => c.drawImage(SEGNI[n], -50, -SUOI[n], 100, 100));
+  else if (t === 'occhiali') posa(c, 50, y, su, 0, c => ACCESSORI.occhiali(c, col, 50 - x));
+  else if (t === 'fiocco') posa(c, 67, a.cima + 4, su * .82, .3, c => ACCESSORI.fiocco(c, col));
+  else posa(c, 48, a.cima + 1, su, -.1, c => ACCESSORI.cappellino(c, col));
+}
+
+/* ===== Attrezzi: centrati sul dito ===== */
+const ATTREZZI = {
+  sapone(c) { rett(c, -46, -28, 92, 62, 20, '#e8a92a'); rett(c, -46, -34, 92, 60, 20, '#ffd34f'); for (const [x, y, r] of [[-28, -16, 6], [-6, -22, 4], [18, -14, 7], [-16, 6, 5], [6, 4, 7], [30, 8, 5], [-34, 12, 4]]) tondo(c, x, y, r, '#e8a92a'); for (let i = 0; i < 7; i++) c.drawImage(SCHIUMA, -54 + i * 14, 12 + (i % 2) * 7, 28, 28); },
+  doccia(c) { rett(c, -11, -132, 22, 62, 11, '#8fa3ba'); rett(c, -7, -128, 6, 50, 3, '#ffffff90'); forma(c, 'M-44-52Q-40-84 0-84Q40-84 44-52Z', '#b9c8d8'); rett(c, -48, -56, 96, 14, 7, '#8fa3ba'); forma(c, 'M-30-60Q-26-76-6-77Q-20-70-22-60Z', '#ffffffa0'); },
+  asciuga(c) { forma(c, 'M-62-30Q-30-46 0-34Q34-46 62-30Q56 6 64 38Q30 50 0 40Q-34 50-64 38Q-54 4-62-30Z', '#ff8fb3'); linea(c, 'M-57 22Q-30 33 0 24Q30 33 59 22', '#fff', 8); linea(c, 'M-20-34Q-16 0-22 40M24-36Q20 0 26 40', '#d9628a55', 5); },
+};
+const SCHIUMA = (() => { const t = tela(96, 96), c = t.getContext('2d'); tondo(c, 48, 48, 46, '#bfe4f2'); tondo(c, 47, 45, 43, '#fff'); tondo(c, 62, 60, 17, '#e3f4fb'); tondo(c, 34, 62, 11, '#ecf8fd'); tondo(c, 32, 30, 9, '#e9f7fd'); return t; })();
+const BOLLA = (() => { const t = tela(128, 128), c = t.getContext('2d'), s = c.createRadialGradient(64, 64, 30, 64, 64, 60); s.addColorStop(0, '#ffffff14'); s.addColorStop(.75, '#bfeaff50'); s.addColorStop(.92, '#ffb8f080'); s.addColorStop(1, '#ffffffd0'); tondo(c, 64, 64, 60, s); c.lineWidth = 7; c.lineCap = 'round'; c.strokeStyle = '#ffffffe0'; c.beginPath(); c.arc(64, 64, 45, 3.5, 4.4); c.stroke(); tondo(c, 88, 88, 5, '#ffffffc0'); return t; })();
+const GOMMA = (() => { const t = tela(64, 64), c = t.getContext('2d'), s = c.createRadialGradient(32, 32, 12, 32, 32, 32); s.addColorStop(0, '#000000b0'); s.addColorStop(1, '#00000000'); c.fillStyle = s; c.fillRect(0, 0, 64, 64); return t; })();
+
+/* ===== Stato ===== */
+let W = 0, H = 0, CX = 0, RY = 0, K = 3, VL = 270, VA = 140, riposo = [0, 0], sfondo = null;
+let T = 0, fase = 'attesa', tf = 0, fermo = 0, primo = true, turno = 0, lista = [], tipo = 'gatto', celle = [], fango = null, fangoA = 1, chiudo = false;
+let bolle = [], pezzi = [], scelte = [], messo = null, album = [], attrezzo = [0, 0], suono = 0, papera = { x: 0, y: 0, salto: 0 }, lampo = 0, gioia = 0, dopo = null;
+const dita = new Map();
+const LAVORO = ['sapone', 'doccia', 'asciuga'];
+
+function inizia() { lista = mescola(Object.keys(CHI)).slice(0, QUANTI); turno = 0; album = []; Base.passi(0, QUANTI); arriva(); }
+function vai(f) { fase = f; tf = 0; fermo = primo ? AIUTO - 1 : 0; }
+function arriva() { tipo = lista[turno]; messo = null; creaCelle(); creaFango(); vai('arriva'); [330, 420, 520].forEach((f, i) => nota(f, .14, i * .09)); }
+
+/* ===== Fango, schiuma e gocce: si contano su una griglia di punti, senza mai leggere i pixel ===== */
+function creaCelle() {
+  const a = CHI[tipo]; celle = []; let i = turno * 100 + 1;
+  const metti = (x, y) => { const o = Math.min(Math.hypot(x - a.oc[0], y - a.oc[1]), Math.hypot(x - 100 + a.oc[0], y - a.oc[1])); celle.push({ x: x + rnd(i) * 3 - 1.5, y: y + rnd(i + .5) * 3 - 1.5, v: 1, sch: 0, ba: 0, k: (o < 10 ? .42 : 1) * mix(.85, 1.2, rnd(i + .7)), f: rnd(i + .3) * TAU }); i++; };
+  for (let y = 27, r = 0; y < 90; y += 10, r++) for (let x = r % 2 ? 15 : 20; x < 88; x += 10) if (((x - 50) / 34) ** 2 + ((y - 57) / 31) ** 2 < 1) metti(x, y);
+  for (const x of [30, 43, 57, 70]) metti(x, 96); for (const x of [36, 50, 64]) metti(x, 106);
+  for (const [x, y] of a.or) { metti(x, y); metti(100 - x, y); }
+}
+function creaFango() {
+  const R = Math.min(4, K * scala()), a = CHI[tipo]; fango = tela(100 * R, ALTO * R); fango.R = R; const c = fango.getContext('2d'); c.scale(R, R); fangoA = 1;
+  const vive = celle.filter(p => !LAVORO.includes(fase) || fase === 'sapone' ? p.v > 0 : false);
+  for (const p of vive) { const q = rnd(p.x * 3); tondo(c, p.x, p.y, 3.6 + 4.6 * q, '#7b4f2c'); tondo(c, p.x + 4 * sin(p.f), p.y + 4 * Math.cos(p.f), 2.4 + 2.6 * q, '#7b4f2c'); }
+  for (const p of vive) { if (rnd(p.x * 3) > .45) ovale(c, p.x - 1, p.y - 2, 3.4, 1.9, '#95653c', -.5); if (rnd(p.y) > .5) tondo(c, p.x + 3, p.y + 2, 1.5, '#5f3a1e'); }
+  c.globalCompositeOperation = 'destination-out'; for (const x of [a.oc[0], 100 - a.oc[0]]) tondo(c, x, a.oc[1], 7.5, '#000');   // gli occhi si vedono sempre
+  c.globalCompositeOperation = 'destination-in'; c.drawImage(pulito(tipo), 0, 0, 100, ALTO); c.globalCompositeOperation = 'destination-out';
+}
+const mondo = (x, y) => [CX + (x - 50) * K, RY + (y - BORDO) * K], unita = (x, y) => [(x - CX) / K + 50, (y - RY) / K + BORDO];
+
+function passa(x, y, forza) {      // l'attrezzo tocca il punto x,y (in unità dell'animale)
+  if (!LAVORO.includes(fase) || chiudo) return; let preso = false;
+  for (const p of celle) {
+    const dx = p.x - x, dy = p.y - y, vicino = Math.hypot(dx, dy) < PENNELLO, cola = fase === 'doccia' && Math.abs(dx) < PENNELLO * .8 && dy > 0;
+    if (p.v > 0 && (vicino || cola)) { p.v -= vicino ? forza : forza * .1; preso = true; if (p.v <= 0) finita(p); }
+  }
+  if (fase === 'sapone') cancella(x, y, PENNELLO);
+  if (preso) { suona(); if (Math.random() < .3) { const [X, Y] = mondo(x, y); if (fase === 'sapone' && bolle.length < BOLLE) bolla(X, Y); } }
+  if (celle.filter(p => p.v <= 0).length / celle.length >= BASTA) { chiudo = true; tf = 0; [523, 659, 784, 1047].forEach((f, i) => nota(f, .22, i * .09)); }
+}
+function cancella(x, y, r) { const c = fango.getContext('2d'); c.drawImage(GOMMA, x - r, y - r, r * 2, r * 2); }
+function finita(p) { p.v = 0; if (fase === 'sapone') cancella(p.x, p.y, 12); }
+function suona() {
+  if (T - suono < .11) return; suono = T; const r = Math.random();
+  if (fase === 'sapone') nota(420 + r * 300, .1, 0, 'sine', .09, 700 + r * 500); else if (fase === 'doccia') nota(1300 + r * 1300, .06, 0, 'sine', .05, 900); else nota(210 + r * 90, .09, 0, 'triangle', .1, 160);
+}
+function avanti() {                // la fase è finita: si passa all'attrezzo dopo
+  chiudo = false; for (const p of celle) p.v = 1; attrezzo = [...riposo]; primo = primo && fase !== 'asciuga';
+  if (fase === 'sapone') vai('doccia'); else if (fase === 'doccia') vai('asciuga'); else { vai('scrolla'); for (const p of celle) p.ba = 0; for (let i = 0; i < 26 * mosso; i++) { const [X, Y] = mondo(20 + Math.random() * 60, 30 + Math.random() * 60), a = Math.random() * TAU; pezzi.push({ t: 'goccia', x: X, y: Y, vx: Math.cos(a) * 420, vy: sin(a) * 300 - 260, v: 1.1, r: 5 + Math.random() * 5 }); } for (let i = 0; i < 6; i++) nota(300 + (i % 2) * 90, .08, i * .1, 'triangle', .12); }
+}
+function apriScelta() { const tinte = mescola(TINTE); const altri = mescola(['fiocco', 'cappellino', 'occhiali']); scelte = (SUOI[tipo] ? mescola(['suo', altri[0], altri[1]]) : altri).map((t, i) => ({ t, col: tinte[i] })); vai('accessorio'); [659, 880].forEach((f, i) => nota(f, .2, i * .1)); }
+const carta = i => { const l = Math.min(150, W / 3.6), s = l + 20; return [CX + (i - 1) * s, H > W ? H - l * .5 - 60 : H - l * .5 - 18, l]; };
+function metti(i) { messo = [scelte[i].t, scelte[i].col, 0]; album.push({ n: tipo, a: messo }); vai('saluto'); gioia = 1; Base.passi(turno + 1, QUANTI); [523, 659, 784, 1047].forEach((f, j) => nota(f, .25, j * .1)); const [X, Y] = mondo(50, 40); scintille(X, Y, 16, 'cuore'); }
+
+/* ===== Bolle, papera e particelle ===== */
+function bolla(x, y, r = 16 + Math.random() * 26) { bolle.push({ x, y, r, f: Math.random() * TAU, vy: 26 + Math.random() * 34, n: 0 }); }
+function scoppia(b) { bolle.splice(bolle.indexOf(b), 1); nota(700 + 900 / b.r * 10, .09, 0, 'sine', .16, 1700); for (let i = 0; i < 7; i++) { const a = i * TAU / 7; pezzi.push({ t: 'goccia', x: b.x + Math.cos(a) * b.r * .8, y: b.y + sin(a) * b.r * .8, vx: Math.cos(a) * 110, vy: sin(a) * 110, v: .4, r: 3.5 }); } }
+function scintille(x, y, n, t = 'stella') { for (let i = 0; i < n; i++) { const a = Math.random() * TAU, v = (120 + Math.random() * 220) * (mosso || .3); pezzi.push({ t, x: x + Math.cos(a) * 60, y: y + sin(a) * 60, vx: Math.cos(a) * v, vy: sin(a) * v - 80, v: .8 + Math.random() * .5, r: 9 + Math.random() * 9 }); } }
+function qua() { papera.salto = 1; nota(430, .13, 0, 'sawtooth', .09, 290); nota(400, .18, .16, 'sawtooth', .09, 250); }
+function tuffo() { for (let i = 0; i < 34 * (mosso || .3); i++) pezzi.push({ t: 'goccia', x: CX + (Math.random() - .5) * VL * 1.3, y: RY - 6, vx: (Math.random() - .5) * 560, vy: -260 - Math.random() * 480, v: 1.3, r: 6 + Math.random() * 9 }); nota(520, .35, 0, 'sine', .22, 90); for (let i = 0; i < 7; i++) nota(500 + Math.random() * 900, .08, .1 + i * .04, 'sine', .07, 300); }
+
+/* ===== Tocchi ===== */
+function giu(e) {
+  const [x, y] = Base.punto(e); fermo = 0; e.preventDefault();
+  const b = bolle.findLast(b => Math.hypot(b.x - x, b.y - y) < b.r + 10);
+  if (Math.hypot(papera.x - x, papera.y - y) < 52 && fase !== 'foto') return qua();
+  if (fase === 'accessorio') { const i = scelte.findIndex((_, i) => { const [a, o, l] = carta(i); return Math.abs(a - x) < l / 2 + 10 && Math.abs(o - y) < l / 2 + 10; }); if (i >= 0) return metti(i); }
+  if (b) scoppia(b);
+  if (!LAVORO.includes(fase)) { if (!b && fase === 'accessorio') { gioia = 1; nota(620, .12, 0, 'sine', .15, 900); } return; }
+  dita.set(e.pointerId, [x, y]); attrezzo = [x, y]; passa(...unita(x, y), .5);
+}
+function muovi(e) {
+  const p = dita.get(e.pointerId); if (!p) return; const [x, y] = Base.punto(e), d = Math.hypot(x - p[0], y - p[1]), n = Math.min(40, Math.ceil(d / (5 * K))); fermo = 0; if (d < 2) return;
+  for (let i = 1; i <= n; i++) passa(...unita(mix(p[0], x, i / n), mix(p[1], y, i / n)), .26 * Math.min(1, d / n / (4 * K)));
+  p[0] = x; p[1] = y; attrezzo = [x, y]; for (const b of [...bolle]) if (b.n > .6 && Math.hypot(b.x - x, b.y - y) < b.r) scoppia(b);
+}
+const su = e => dita.delete(e.pointerId);
+addEventListener('keydown', e => {  // con spazio o invio si gioca anche senza mouse
+  if ((e.key !== ' ' && e.key !== 'Enter') || e.target.closest('button')) return; e.preventDefault(); fermo = 0;
+  if (fase === 'accessorio') metti(1); else if (LAVORO.includes(fase)) { const p = celle.find(p => p.v > 0); if (p) { attrezzo = mondo(p.x, p.y); passa(p.x, p.y, 1); } }
+});
+
+/* ===== Un passo ===== */
+function passo(dt) {
+  T += dt; tf += dt; fermo += dt; gioia = Math.max(0, gioia - dt * .8); lampo = Math.max(0, lampo - dt * 2.2); papera.salto = Math.max(0, papera.salto - dt * 1.6);
+  papera.x = CX - VL * .8; papera.y = RY - 26 + sin(T * 2) * 3 * mosso;
+  if (fase === 'arriva') { if (tf > .75 && !dopo) { dopo = 1; tuffo(); } if (tf > 1.5) { dopo = null; attrezzo = [...riposo]; vai('sapone'); } }
+  else if (LAVORO.includes(fase)) {
+    if (fase === 'doccia') for (const [x, y] of dita.values()) { passa(...unita(x, y), dt * 3.2); for (let i = 0; i < 2; i++) if (pezzi.length < 90) pezzi.push({ t: 'acqua', x: x + (Math.random() - .5) * 76, y: y - 42, vx: 0, vy: 420, v: .42, r: 4 }); }
+    for (const p of celle) {
+      const s = fase === 'sapone' ? 1 - p.v : fase === 'doccia' ? p.v : 0, b = fase === 'doccia' ? 1 - p.v : fase === 'asciuga' ? p.v : 0;
+      p.sch += (s - p.sch) * Math.min(1, dt * 9); p.ba += (b - p.ba) * Math.min(1, dt * 9); if (chiudo && p.v > 0) p.v = Math.max(0, p.v - dt * 2.5);
+    }
+    if (chiudo) { fangoA = Math.max(0, fangoA - dt * 2.5); if (tf > 1) avanti(); }
+    if (!dita.size) { attrezzo[0] += (riposo[0] - attrezzo[0]) * Math.min(1, dt * 5); attrezzo[1] += (riposo[1] - attrezzo[1]) * Math.min(1, dt * 5); }
+    if (fase !== 'asciuga' && bolle.length < BOLLE * .5 && Math.random() < dt * .7) bolla(CX + (Math.random() - .5) * VL * 1.6, RY - 10);
+  }
+  else if (fase === 'scrolla') { if (tf > .8 && !dopo) { dopo = 1; const [X, Y] = mondo(50, 50); scintille(X, Y, 14); nota(1319, .3, 0, 'sine', .14); nota(1760, .4, .1, 'sine', .12); } if (tf > 1.4) { dopo = null; apriScelta(); } }
+  else if (fase === 'saluto') { messo[2] += (1 - messo[2]) * Math.min(1, dt * 10); if (tf > 2.7) { if (++turno < QUANTI) arriva(); else { vai('foto'); bolle = []; dita.clear(); } } }
+  else if (fase === 'foto') { if (tf > 1.3 && !dopo) { dopo = 1; lampo = 1; nota(1500, .05, 0, 'square', .08); nota(900, .08, .07, 'square', .08); } if (tf > 3.4 && dopo === 1) { dopo = 2; Base.fanfara(); Base.fine(() => { dopo = null; inizia(); }); } }
+  for (const b of [...bolle]) { b.n += dt; b.y -= b.vy * dt * (mosso || .4); b.x += sin(T * 1.6 + b.f) * 14 * dt * mosso; if (b.y < -b.r) bolle.splice(bolle.indexOf(b), 1); }
+  for (const p of pezzi) { p.x += p.vx * dt; p.y += p.vy * dt; if (p.t === 'goccia') p.vy += 900 * dt; else if (p.t !== 'acqua') { p.vx *= 1 - dt * 2; p.vy *= 1 - dt * 2; } p.v -= dt; } pezzi = pezzi.filter(p => p.v > 0);
+}
+
+/* ===== Disegno della stanza ===== */
+function creaSfondo() {
+  const s = scala(); sfondo = tela(Base.canvas.width, Base.canvas.height); const c = sfondo.getContext('2d'); c.scale(s, s);
+  const terra = RY + VA * .72; rett(c, 0, 0, W, H, 0, '#c9eff2');
+  for (let y = terra - 60, r = 0; y > -60; y -= 60, r++) for (let x = -30 + CX % 60; x < W; x += 60) { rett(c, x + 2, y + 2, 56, 56, 8, (Math.round(x / 60) * 7 + r * 5) % 11 === 0 ? '#a5dfe6' : '#d8f5f6'); }
+  rett(c, 0, terra - 74, W, 14, 0, '#ff9f7a'); rett(c, 0, terra, W, H, 0, '#8ecbd6'); for (let y = terra, r = 0; y < H; y += 50, r++) for (let x = r % 2 * 60; x < W; x += 120) rett(c, x, y, 60, 50, 0, '#a4dbe3'); rett(c, 0, terra - 8, W, 14, 0, '#fff');
+  const lato = CX - VL;            // spazio libero ai lati della vasca
+  if (lato > 150) {
+    const x = Math.max(110, lato * .45), y = 190; rett(c, x - 76, y - 96, 152, 176, 76, '#fff'); rett(c, x - 64, y - 84, 128, 152, 64, '#8fd3f4'); ovale(c, x - 18, y + 8, 34, 15, '#fff'); ovale(c, x + 14, y - 2, 26, 17, '#fff'); rett(c, x - 4, y - 84, 8, 152, 0, '#fff'); rett(c, x - 86, y + 72, 172, 16, 8, '#f3e3c8');
+    const d = W - x; rett(c, d - 80, 176, 160, 14, 7, '#f0b67a'); rett(c, d - 62, 116, 32, 60, 9, '#ff8fb3'); rett(c, d - 54, 100, 16, 18, 4, '#fff'); rett(c, d - 18, 130, 36, 46, 9, '#8a6cf0'); rett(c, d - 8, 118, 16, 14, 4, '#ffd84d'); rett(c, d + 32, 108, 28, 68, 9, '#36b36b'); rett(c, d + 38, 94, 16, 16, 4, '#fff');
+    rett(c, x - 62, terra + 8, 60, 44, 10, '#e07b4c'); for (const [a, b] of [[-46, -30], [-32, -58], [-18, -30]]) linea(c, `M${x - 32} ${terra + 8}Q${x - 32 + (a + 32) * .4} ${terra - 20} ${x + a} ${terra + b}`, '#36a35f', 12);
+  } else { rett(c, W - 128, 96, 108, 12, 6, '#f0b67a'); rett(c, W - 116, 50, 26, 46, 8, '#ff8fb3'); rett(c, W - 80, 60, 30, 36, 8, '#8a6cf0'); if (H > W) { ovale(c, CX, H - 88, W * .42, 62, '#ff9f7a'); ovale(c, CX, H - 92, W * .38, 50, '#ffc3a6'); } }
+}
+function rubinetto(c) {
+  const x = CX + VL * .84, y = RY; linea(c, `M${x} ${y}v-58q0-26-28-26h-14q-12 0-12 18`, '#8fa3ba', 17); linea(c, `M${x - 4} ${y - 4}v-52q0-20-24-20h-12`, '#ffffff80', 4); rett(c, x - 20, y - 46, 40, 13, 6, '#6f86a0'); tondo(c, x + 20, y - 40, 9, '#f0563f');
+}
+function vasca(c) {
+  const x = CX - VL, l = VL * 2; for (const s of [-1, 1]) { ovale(c, CX + s * VL * .68, RY + VA, 24, 15, '#dd9a2a'); ovale(c, CX + s * VL * .68, RY + VA - 4, 24, 13, '#ffc648'); }
+  c.fillStyle = '#fff'; c.beginPath(); c.moveTo(x + 14, RY + 8); c.quadraticCurveTo(x + 26, RY + VA, x + 100, RY + VA); c.lineTo(x + l - 100, RY + VA); c.quadraticCurveTo(x + l - 26, RY + VA, x + l - 14, RY + 8); c.fill();
+  c.fillStyle = '#22304a14'; c.beginPath(); c.moveTo(x + 18, RY + 14); c.lineTo(x + l - 18, RY + 14); c.lineTo(x + l - 22, RY + 30); c.lineTo(x + 22, RY + 30); c.fill();
+  for (let i = -2; i <= 2; i++) { const X = CX + i * VL * .3, Y = RY + VA * .62; for (let k = 0; k < 5; k++) tondo(c, X + Math.cos(k * TAU / 5 - 1.57) * 9, Y + sin(k * TAU / 5 - 1.57) * 9, 7, i % 2 ? '#ffd1df' : '#bfeaf0'); tondo(c, X, Y, 6, '#ffd84d'); }
+  rett(c, x - 8, RY - 12, l + 16, 28, 14, '#fff'); rett(c, x - 2, RY + 6, l + 4, 8, 4, '#dcebf2');
+}
+function disegnaPapera(c) {
+  const s = sin(Math.min(1, papera.salto) * Math.PI); posa(c, papera.x, papera.y - s * 46 * mosso, 1 + s * .15, sin(T * 1.7) * .06 * mosso, c => {
+    ovale(c, 0, 16, 40, 25, '#ffd02e'); forma(c, 'M28 10Q48 2 46-10Q34-6 22 0Z', '#ffd02e'); tondo(c, -16, -14, 24, '#ffd02e'); ovale(c, 10, 14, 17, 11, '#f2b413', -.2); tondo(c, -24, -19, 4.5, INK); tondo(c, -25.500, -20.500, 1.600, '#fff');
+    ovale(c, -42, -9, 13, 5, '#ff8a2b', .1); if (s > .15) ovale(c, -40, -1, 10, 4.500, '#e56c12', -.3); });
+}
+
+/* ===== Disegno dell'animale ===== */
+function animale(c) {
+  let x = CX, y = RY, a = sin(T * 1.8) * .012 * mosso, sx = 1, sy = 1;
+  if (fase === 'arriva') { const t = lim(tf / .75); x = mix(-90 * K / 2, CX, t); y = RY - sin(t * Math.PI) * Math.min(150, H * .2) + (1 - t) * 30; a = mosso * (1 - t) * -.35; if (tf > .75) { const s = Math.exp(-(tf - .75) * 5) * sin((tf - .75) * 16) * mosso; y += s * 46; sy = 1 - s * .08; } }
+  if (fase === 'scrolla' && tf < .85) a = sin(tf * 44) * .11 * mosso * (1 - tf / .95);
+  if (fase === 'saluto') { y -= Math.abs(sin(tf * 6)) * 16 * mosso * lim(2 - tf); if (tf > 2.1) { const t = (tf - 2.1) / .6; x += t * (W - CX + 60 * K); y -= sin(t * Math.PI) * 130; a = .3 * t * mosso; } }
+  if (fase === 'accessorio' || LAVORO.includes(fase)) y -= gioia * sin(gioia * 9) * 10 * mosso;
+  if (LAVORO.includes(fase) && dita.size) a += sin(T * 13) * .014 * mosso;
+  c.save(); c.translate(x, y); c.rotate(a); c.scale(K * sx, K * sy); c.translate(-50, -BORDO);
+  c.drawImage(pulito(tipo), 0, 0, 100, ALTO);
+  if ((fase === 'arriva' || fase === 'sapone') && fangoA > 0) { c.globalAlpha = fangoA; c.drawImage(fango, 0, 0, 100, ALTO); c.globalAlpha = 1; }
+  if (LAVORO.includes(fase)) {
+    for (const p of celle) if (p.ba > .05) { const g = p.k * p.ba * 1.25; c.fillStyle = '#4aaee8'; c.beginPath(); c.moveTo(p.x, p.y - 5.5 * g); c.quadraticCurveTo(p.x + 4.4 * g, p.y, p.x + 2.8 * g, p.y + 2.6 * g); c.quadraticCurveTo(p.x, p.y + 5 * g, p.x - 2.8 * g, p.y + 2.6 * g); c.quadraticCurveTo(p.x - 4.4 * g, p.y, p.x, p.y - 5.5 * g); c.fill(); tondo(c, p.x - 1 * g, p.y + .8 * g, 1.1 * g, '#fff'); }
+    for (const p of celle) if (p.sch > .04) { const r = 9.6 * p.k * p.sch * (1 + sin(T * 2.4 + p.f) * .05 * mosso); c.drawImage(SCHIUMA, p.x - r, p.y - r, r * 2, r * 2); }
+    if (fase !== 'asciuga') { const [ox, oy] = CHI[tipo].oc; c.save(); c.beginPath(); for (const x of [ox, 100 - ox]) { c.moveTo(x + 7.5, oy); c.arc(x, oy, 7.5, 0, TAU); } c.clip(); c.drawImage(pulito(tipo), 0, 0, 100, ALTO); c.restore(); }   // gli occhi sbucano dalla schiuma
+  }
+  indossa(c, tipo, messo); c.restore();
+}
+function zampe(c) {                // le zampe appoggiate sul bordo
+  if (fase === 'arriva' && tf < .9 || fase === 'saluto' && tf > 2.1) return; const sporco = fase === 'arriva' ? 1 : fase === 'sapone' ? fangoA * celle.filter(p => p.v > 0).length / celle.length : 0;
+  for (const s of [-1, 1]) { const x = CX + s * 27 * K; ovale(c, x, RY - 3, 9.5 * K, 6.5 * K, CHI[tipo].corpo); ovale(c, x, RY - 3, 9.5 * K, 6.5 * K, '#22304a14'); if (sporco > .02) { c.globalAlpha = sporco; ovale(c, x, RY - 3, 9.5 * K, 6.5 * K, '#7b4f2c'); c.globalAlpha = 1; } for (const d of [-3, 3]) linea(c, `M${x + d * K} ${RY + 1 * K}v${2.6 * K}`, '#22304a55', 3); }
+}
+function bordoSchiuma(c) {         // schiuma che galleggia: cresce col sapone e resta fino al risciacquo
+  const q = fase === 'sapone' || fase === 'doccia' ? celle.reduce((s, p) => s + p.sch, 0) / celle.length : 0; if (q < .02) return;
+  const n = Math.floor(VL * 2 / 34); for (let i = 0; i < n; i++) { const r = (17 + rnd(i) * 17) * lim(q * 1.8 - rnd(i + 50) * .5); if (r > 1) c.drawImage(SCHIUMA, CX - VL + 20 + i * 34 - r, RY - 16 - r * .5 - r + sin(T * 2 + i) * 2 * mosso, r * 2, r * 2); }
+}
+
+/* ===== Disegno di tutto ===== */
+function pezzo(c, p) {
+  const a = lim(p.v * 3); if (p.t === 'acqua') return linea(c, `M${p.x} ${p.y}v15`, '#5bbcf0', 5);
+  c.globalAlpha = a; if (p.t === 'goccia') { tondo(c, p.x, p.y, p.r, '#5bbcf0'); tondo(c, p.x - p.r * .3, p.y - p.r * .3, p.r * .32, '#fff'); }
+  else if (p.t === 'cuore') posa(c, p.x, p.y, p.r / 22, 0, c => forma(c, 'M0 20C-30 0-21-20-9-18Q-2-16 0-9Q2-16 9-18C21-20 30 0 0 20Z', '#ff5f8f'));
+  else posa(c, p.x, p.y, p.r / 10, 0, c => forma(c, 'M0-12Q2-2 12 0Q2 2 0 12Q-2 2-12 0Q-2-2 0-12Z', '#fff6b0')); c.globalAlpha = 1;
+}
+function foto(c) {
+  rett(c, 0, 0, W, H, 0, '#8fdde6'); for (let i = 0; i < 22; i++) tondo(c, rnd(i) * W, rnd(i + 40) * H, 14 + rnd(i + 80) * 34, '#ffffff38');
+  const alta = H > W, basso = innerHeight < 420, m = 26, x0 = m, x1 = W - (basso ? 250 : m), y0 = alta ? 200 : basso ? 96 : 150, y1 = alta ? H - 230 : basso ? H - 24 : H - 150;
+  rett(c, x0 + 5, y0 + 9, x1 - x0, y1 - y0, 18, '#22304a30'); rett(c, x0, y0, x1 - x0, y1 - y0, 18, '#fff'); c.save(); c.beginPath(); c.roundRect(x0 + 16, y0 + 16, x1 - x0 - 32, y1 - y0 - 32, 10); c.clip();
+  rett(c, x0, y0, x1 - x0, y1 - y0, 0, '#ffe2a8'); const cx = (x0 + x1) / 2, col = alta ? 2 : 4, rig = Math.ceil(QUANTI / col), cw = (x1 - x0 - 50) / col, ch = (y1 - y0 - 40) / rig, k = Math.min(cw / 98, ch / (ALTO + 6));
+  for (let i = 0; i < 16; i++) if (i % 2) { c.fillStyle = '#ffd384'; c.beginPath(); c.moveTo(cx, y1); c.arc(cx, y1, W + H, i * TAU / 16, (i + 1) * TAU / 16); c.fill(); }
+  album.forEach((s, i) => {
+    const X = cx + (i % col - (col - 1) / 2) * Math.min(cw, k * 125), Y = y0 + 22 + ch * (Math.floor(i / col) + 1), t = dolce(lim(tf * 2.2 - i * .3)), b = dopo ? Math.abs(sin(T * 5 + i)) * 7 * mosso : 0;
+    ovale(c, X, Y - 4, 34 * k * t, 5 * k, '#22304a22'); c.save(); c.translate(X, Y - b - 5 * k); c.rotate(sin(T * 3 + i * 2) * .035 * mosso); c.scale(k, k * t); c.translate(-50, -ALTO + 4); c.drawImage(pulito(s.n), 0, 0, 100, ALTO); indossa(c, s.n, s.a); c.restore();
+  }); c.restore();
+}
+function disegna(c) {
+  if (fase === 'foto') { foto(c); if (lampo > 0) { c.globalAlpha = lampo * (mosso ? .95 : .35); rett(c, 0, 0, W, H, 0, '#fff'); c.globalAlpha = 1; } return; }
+  c.drawImage(sfondo, 0, 0, W, H); rubinetto(c);
+  const fuori = fase === 'arriva' && tf < .7 || fase === 'saluto' && tf > 2.1;   // mentre salta sta davanti alla vasca
+  const presente = fase !== 'attesa';
+  if (presente && !fuori) animale(c); disegnaPapera(c); bordoSchiuma(c); vasca(c); if (presente) fuori ? animale(c) : zampe(c);
+  for (const p of pezzi) pezzo(c, p);
+  for (const b of bolle) { const r = b.r * lim(b.n * 4); c.drawImage(BOLLA, b.x - r, b.y - r, r * 2, r * 2); }
+  if (LAVORO.includes(fase) && !chiudo) {
+    const [x, y] = attrezzo, giu = dita.size > 0, f = giu ? 1 : 1 + sin(T * 4) * .06 * mosso;
+    if (!giu && Math.hypot(x - riposo[0], y - riposo[1]) < 30) { tondo(c, x, y - (fase === 'doccia' ? 60 : 0), 88 + sin(T * 4) * 5 * mosso, '#ffffffa8'); }
+    if (fase === 'doccia') { const X = CX + VL * .84, Y = RY - 30, d = [`M${X} ${Y}C${X + 60} ${Y - 90} ${x + 60} ${y - 220} ${x} ${y - 128}`]; linea(c, d[0], '#7d93ab', 13); linea(c, d[0], '#c3d1df', 6); }
+    posa(c, x, y, f * (H > W ? 1.15 : 1), giu ? sin(T * 12) * .06 * mosso : 0, ATTREZZI[fase]);
+    if (fermo > AIUTO) {
+      const m = celle.filter(p => p.v > 0), q = m[Math.floor(m.length / 2)] || celle[0], t = (fermo - AIUTO) % 3, [qx, qy] = mondo(q.x, q.y), u = dolce(lim(t / .9)), o = t > .9 ? sin((t - .9) * 9) * 60 : 0;
+      c.globalAlpha = lim((3 - t) * 3) * lim(t * 5); Base.mano(c, mosso ? mix(riposo[0], qx, u) + o : qx, mosso ? mix(riposo[1], qy, u) : qy); c.globalAlpha = 1;
+    }
+  }
+  if (fase === 'accessorio') {
+    scelte.forEach((s, i) => { const [x, y, l] = carta(i), t = dolce(lim(tf * 4 - i * .5)), k = t * (1 + sin(T * 3.4 + i * 1.3) * .035 * mosso); posa(c, x, y, k, 0, c => { rett(c, -l / 2, -l / 2 + 7, l, l, 30, '#22304a38'); rett(c, -l / 2, -l / 2, l, l, 30, '#fff'); rett(c, -l / 2 + 7, -l / 2 + 7, l - 14, l - 14, 24, '#fff3cf'); posa(c, s.t === 'cappellino' ? -l * .06 : 0, s.t === 'cappellino' ? l * .05 : 0, l / 72, 0, c => ACCESSORI[s.t](c, s.col)); }); });
+    if (fermo > AIUTO) { const [x, y] = carta(Math.floor(T / 1.6) % 3); Base.mano(c, x, y - 10 + sin(T * 6) * 7 * mosso); }
+  }
+}
+
+/* ===== Avvio ===== */
+function misura() {
+  W = Base.w; H = Base.h; CX = W / 2; const alta = H > W; RY = alta ? H * .6 : H * .715; K = Math.min((RY - 52) / BORDO, W / 128); VL = alta ? W * .45 : Math.min(300, W * .32); VA = alta ? Math.min(190, H * .19) : H * .24;
+  riposo = alta ? [CX + W * .24, H - 120] : [Math.min(W - 78, CX + VL + 96), RY + 30]; attrezzo = [...riposo]; dita.clear(); creaSfondo(); if (celle.length) creaFango();
+}
+Base.avvia({ titolo: 'Bagnetto Splash', passo, disegna, misura });
+Base.canvas.addEventListener('pointerdown', giu); addEventListener('pointermove', muovi); addEventListener('pointerup', su); addEventListener('pointercancel', su);
+const stile = document.createElement('style'); stile.textContent = '@media(max-height:420px){#fine p{position:absolute;top:8px;font-size:40px}#fine button{position:absolute;right:18px;bottom:50%;transform:translateY(50%);width:104px;height:84px}}'; document.head.append(stile);
+(function aspetta(n) { if (n < 40 && Object.values(CHI).some(a => !a.pronta)) return setTimeout(aspetta, 50, n + 1); inizia(); })(0);
+</script>
+</body>
+</html>
