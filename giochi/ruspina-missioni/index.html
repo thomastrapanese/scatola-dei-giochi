@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Ruspina in Missione</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&display=swap">
+</head>
+<body>
+<script src="../../shell/plugin.js"></script>
+<script src="../../shell/base.js"></script>
+<script src="../../shell/animali.js"></script>
+<script>
+/* ===== Cose facili da cambiare ===== */
+const VELOCE = 250;      // velocità di Ruspina
+const DOMANDE = 5;       // domande in ogni missione
+const STRADA = 1250;     // strada tra una domanda e l'altra
+const AIUTO = 7;         // secondi prima che la risposta giusta si muova
+
+const { tondo, ovale, forma, linea, nota } = Base, INK = '#22304a';
+const caso = i => { const s = Math.sin(i * 127.1 + 9) * 43758.5; return s - Math.floor(s); }, uno = a => a[Math.random() * a.length | 0], lim = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const mescola = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const dolce = t => t * t * (3 - 2 * t), rett = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
+
+/* ===== Animali: colorati e in ombra ===== */
+const foto = {}, ombre = {};
+for (const n in ANIMALI) { const m = new Image(); m.onload = () => { const k = document.createElement('canvas'); k.width = k.height = 240; const g = k.getContext('2d'); g.drawImage(m, 0, 0, 240, 240); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#2b2440'; g.fillRect(0, 0, 240, 240); ombre[n] = k; }; m.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="240" height="240">${ANIMALI[n][1]}</svg>`); foto[n] = m; }
+const muso = (c, n, x, y, d, ombra) => { const m = ombra ? ombre[n] : foto[n]; if (m && (ombra || m.complete)) c.drawImage(m, x - d / 2, y - d / 2, d, d); };
+function animale(c, n, salto) { ovale(c, 0, 0, 46, 9, '#00000025'); c.save(); c.translate(0, -salto); const f = { gatto: '#f59a3c', cane: '#c98b55', coniglio: '#fff', panda: '#2b2440', elefante: '#a3b1d6', leone: '#f7b844', rana: '#58b947', mucca: '#fff' }[n] || '#ccc'; ovale(c, 0, -26, 34, 28, f); ovale(c, -20, -4, 15, 8, f); ovale(c, 20, -4, 15, 8, f); muso(c, n, 0, -84, 118); c.restore(); }
+
+/* ===== Oggetti ===== */
+const COL = { rosso: '#ef4444', blu: '#2f7bea', giallo: '#ffcf2e', verde: '#3fb950', rosa: '#ff7ab0', viola: '#9b5de5' };
+const SAGOME = { cerchio: 'M42 0A42 42 0 1 1-42 0A42 42 0 1 1 42 0Z', quadrato: 'M-37-37H37V37H-37Z', triangolo: 'M0-42L44 34H-44Z', stella: 'M0-46L13-16 46-14 20 7 29 39 0 21-29 39-20 7-46-14-13-16Z', cuore: 'M0 40C-60 0-42-40-18-36Q-4-33 0-18Q4-33 18-36C42-40 60 0 0 40Z' };
+const mela = (c, x, y, k = 1) => { c.save(); c.translate(x, y); c.scale(k, k); tondo(c, -7, 2, 16, '#e8353f'); tondo(c, 7, 2, 16, '#e8353f'); ovale(c, -11, -4, 4, 6, '#ffffff80', .5); linea(c, 'M0-11Q0-18 4-23', '#7a4a2c', 4); ovale(c, 11, -19, 8, 4, '#3f9e45', -.4); c.restore(); };
+const mele = (c, n) => ({ 1: [[0, 0]], 2: [[-20, 0], [20, 0]], 3: [[0, -19], [-21, 19], [21, 19]], 4: [[-20, -19], [20, -19], [-20, 20], [20, 20]] })[n].forEach(([x, y]) => mela(c, x, y));
+const CIBI = {
+  coniglio: c => { linea(c, 'M0-24L-12-44M0-24L0-48M0-24L13-43', '#3f9e45', 8); forma(c, 'M-19-22Q0-34 19-22 14 20 0 48-14 20-19-22Z', '#ff8a2e'); linea(c, 'M-12-8H-2M4 6H11M-8 18H0', '#d9661a', 4); },
+  gatto: c => { forma(c, 'M18 0L46-22Q38 0 46 22Z', '#3f9be8'); ovale(c, -6, 0, 38, 23, '#5cb8f5'); ovale(c, -6, 9, 26, 9, '#ffffff70'); tondo(c, -26, -5, 6, '#fff'); tondo(c, -27, -5, 3, INK); linea(c, 'M-12-14Q-4 0-12 13', '#fff', 4); },
+  cane: c => { c.save(); c.rotate(-.5); for (const s of [-1, 1]) { tondo(c, s * 32, -11, 14, '#d9cfb8'); tondo(c, s * 32, 11, 14, '#d9cfb8'); } rett(c, -32, -11, 64, 22, 6, '#f7f0de'); for (const s of [-1, 1]) { tondo(c, s * 32, -10, 11, '#f7f0de'); tondo(c, s * 32, 10, 11, '#f7f0de'); } c.restore(); },
+  panda: c => { for (const [x, k] of [[-14, 0], [12, 8]]) { rett(c, x - 8, -40 + k, 17, 80 - k, 6, '#67b83e'); for (let i = 0; i < 3; i++) { c.fillStyle = '#418a26'; c.fillRect(x - 8, -16 + k + i * 20, 17, 4); } } ovale(c, 30, -28, 19, 7, '#418a26', -.6); ovale(c, -32, -18, 17, 6, '#418a26', .7); },
+};
+const chiave = (c, f) => { c.save(); c.rotate(-.5); linea(c, 'M-10 0H40M26 2V18M39 2V15', INK, 18); linea(c, 'M-10 0H40M26 2V18M39 2V15', f, 11); tondo(c, -22, 0, 25, INK); tondo(c, -22, 0, 21, f); tondo(c, -22, 0, 9, '#fff'); c.restore(); };
+const bandiera = (c, f) => { forma(c, 'M-21-24H21L0 32Z', INK); forma(c, 'M-16-20H16L0 23Z', f); };
+const asse = (c, l) => { rett(c, -l / 2, -13, l, 26, 6, '#8a5530'); rett(c, -l / 2, -13, l, 19, 6, '#c98a4e'); for (const s of [-1, 1]) tondo(c, s * (l / 2 - 13), -4, 4, '#8a5530'); };
+const torta = c => { rett(c, -40, -34, 80, 34, 8, '#ff9dc2'); rett(c, -28, -60, 56, 30, 8, '#fff3da'); for (let i = 0; i < 4; i++) tondo(c, -30 + i * 20, -32, 10, '#fff3da'); for (const x of [-14, 0, 14]) { rett(c, x - 3, -78, 6, 20, 2, COL.blu); ovale(c, x, -84, 4.500, 7 + Math.sin(T * 12 + x), '#ffb52e'); } };
+const stella = (c, k = 1) => { c.save(); c.scale(k, k); tondo(c, 0, 0, 56, '#ffe89a45'); forma(c, SAGOME.stella, '#ffcf2e'); tondo(c, -11, -3, 4.500, INK); tondo(c, 11, -3, 4.500, INK); linea(c, 'M-8 8Q0 16 8 8', INK, 3.500); c.restore(); };
+const nuvoletta = (c, x, y) => { tondo(c, x - 66, y + 50, 8, '#fff'); tondo(c, x - 50, y + 36, 12, '#fff'); ovale(c, x, y, 74, 54, '#fff'); };
+const vuoto = (c, d, w = 5) => { c.save(); c.globalAlpha = .55 + Math.sin(T * 6) * .35; c.setLineDash([12, 10]); linea(c, d, '#fff', w); c.restore(); };
+
+/* ===== Le domande: ognuna è un ostacolo. scena(c,k,messo): k va da 0 a 1 quando si risolve ===== */
+const acqua = (c, g) => { c.fillStyle = '#2f9be0'; c.fillRect(-g / 2, 0, g, Base.h); c.fillStyle = '#00000022'; c.fillRect(-g / 2, 0, 12, Base.h); for (let i = 0; i < 5; i++) linea(c, `M${-g / 4 + (i % 2) * g / 4 - 14} ${80 + i * 34 + Math.sin(T * 3 + i) * 4}q7-7 14 0t14 0`, '#ffffff70', 4); };
+const TIPI = {
+  forma(n) { // il ponte ha un buco: quale pezzo ci entra?
+    const o = mescola(Object.keys(SAGOME)).slice(0, n), v = uno(o);
+    return { v, o, dove: [0, 52], carta: (c, x) => { forma(c, SAGOME[x], '#d99a00'); c.save(); c.translate(0, -4); forma(c, SAGOME[x], '#ffcf2e'); c.restore(); },
+      scena(c, k, messo) { acqua(c, 240); rett(c, -128, 0, 256, 106, 12, '#8d90a8'); rett(c, -128, 0, 256, 16, 8, '#b9bccf'); for (const [x, y] of [[-92, 40], [-84, 78], [86, 36], [92, 76]]) rett(c, x - 20, y - 9, 40, 18, 5, '#7b7e97'); if (!messo) { c.save(); c.translate(0, 52); forma(c, SAGOME[v], '#1d6fae'); vuoto(c, SAGOME[v]); c.restore(); } else { c.save(); c.translate(0, 52); this.carta(c, v); c.restore(); } } };
+  },
+  lungo(n) { // quale asse arriva da una riva all'altra?
+    const o = n < 3 ? [90, 230] : [90, 160, 230], v = uno(o), g = v;
+    return { v, o: mescola(o), dove: [0, 10], cresce: 1 / .45, carta: (c, x) => { c.save(); c.scale(.45, .45); asse(c, x + 34); c.restore(); },
+      scena(c, k, messo) { acqua(c, g); c.save(); c.translate(0, 10); if (messo) asse(c, g + 34); else { const l = (g + 34) / 2; vuoto(c, `M${-l}-13H${l}V13H${-l}Z`); } c.restore(); } };
+  },
+  colore(n) { // di che colore è la chiave del lucchetto?
+    const o = mescola(Object.keys(COL)).slice(0, n), v = uno(o);
+    return { v, o, dove: [-10, -74], carta: (c, x) => chiave(c, COL[x]),
+      scena(c, k) { rett(c, 88, -120, 26, 122, 8, '#5a5f78'); c.save(); c.translate(101, -88); c.rotate(dolce(k) * 1.4); rett(c, -214, -13, 226, 26, 13, '#fff'); c.save(); c.beginPath(); c.roundRect(-214, -13, 226, 26, 13); c.clip(); for (let i = 0; i < 6; i++) { c.fillStyle = COL[v]; c.fillRect(-214 + i * 44, -13, 22, 26); } c.restore(); c.restore();
+        if (k < .3) { const s = 1 - k * 3; c.save(); c.translate(-10, -74); c.scale(s, s); linea(c, 'M-22-22V-40A22 22 0 0 1 22-40V-22', '#7b7e97', 11); rett(c, -42, -28, 84, 70, 15, INK); rett(c, -37, -23, 74, 60, 12, COL[v]); tondo(c, 0, 2, 10, INK); rett(c, -5, 2, 10, 21, 4, INK); c.restore(); } } };
+  },
+  conta(n) { // l'animale pensa a tante mele: quale cassetta ne ha altrettante?
+    const o = mescola(n < 3 ? [1, 3] : uno([[1, 2, 3], [2, 3, 4], [1, 2, 4]])), v = uno(o), chi = uno(['elefante', 'mucca', 'leone']);
+    return { v, o, chi, dove: [-34, -34], carta: (c, x) => { rett(c, -52, -52, 104, 106, 12, '#a86c3a'); rett(c, -45, -45, 90, 92, 8, '#f0cf9a'); mele(c, x); },
+      scena(c, k, messo) { c.save(); c.translate(10, -k * 34); animale(c, chi, messo ? Math.abs(Math.sin(T * 8)) * 22 : 0); if (!messo) { nuvoletta(c, 92, -168); c.save(); c.translate(92, -168); c.scale(.92, .92); mele(c, v); c.restore(); } c.restore(); } };
+  },
+  mangia(n) { // che cosa mangia?
+    const o = mescola(Object.keys(CIBI)).slice(0, n), v = uno(o);
+    return { v, o, dove: [92, -168], carta: (c, x) => CIBI[x](c),
+      scena(c, k, messo) { c.save(); c.translate(10, -k * 34); animale(c, v, messo ? Math.abs(Math.sin(T * 8)) * 22 : 0); if (k < .4) { nuvoletta(c, 92, -168); c.save(); c.translate(92, -168); if (messo) { c.scale(1 - k * 2, 1 - k * 2); CIBI[v](c); } else { c.globalAlpha = .6 + Math.sin(T * 6) * .35; c.setLineDash([10, 9]); linea(c, 'M34 0A34 34 0 1 1-34 0A34 34 0 1 1 34 0', '#9aa3bd', 5); c.setLineDash([]); linea(c, 'M-10-9Q-9-20 2-19 13-17 11-7 9-1 1 3V8M1 18V18.500', '#9aa3bd', 7); } c.restore(); } c.restore(); } };
+  },
+  ombra(n) { // di chi è l'ombra?
+    const o = mescola(['coniglio', 'elefante', 'rana', 'leone', 'gatto', 'mucca']).slice(0, n), v = uno(o);
+    return { v, o, dove: [0, -84], carta: (c, x) => muso(c, x, 0, 0, 122),
+      scena(c, k, messo) { if (messo) { c.save(); c.translate(0, -k * 34); animale(c, v, Math.abs(Math.sin(T * 8)) * 24); c.restore(); } c.save(); c.globalAlpha = 1 - k; c.translate(0, k * 40); if (k < 1) { rett(c, -84, -170, 168, 170, 14, '#8a5530'); rett(c, -72, -158, 144, 146, 8, '#ffe9b8'); if (!messo) muso(c, v, 0, -85, 130, true); } c.restore(); } };
+  },
+  serie(n) { // quale bandierina continua la fila?
+    const [a, b, z] = mescola(Object.keys(COL)), o = mescola([a, b, z].slice(0, n)), f = [a, b, a, b];
+    return { v: a, o, dove: [92, -166], carta: (c, x) => { c.save(); c.scale(1.500, 1.500); bandiera(c, COL[x]); c.restore(); }, cresce: .67,
+      scena(c, k, messo) { const h = 134 * (1 - dolce(k)); if (h > 1) { c.save(); c.beginPath(); c.rect(-112, -134, 224, h); c.clip(); for (let i = 0; i < 8; i++) { c.fillStyle = i % 2 ? '#9b5de5' : '#b586f0'; c.fillRect(-112 + i * 28, -134, 28, 134); } c.restore(); } rett(c, -130, -212, 22, 214, 8, '#e08a2e'); rett(c, 108, -212, 22, 214, 8, '#e08a2e'); rett(c, -138, -222, 276, 26, 12, '#ffcf2e'); rett(c, -112, -140, 224, 10, 4, '#e08a2e');
+        for (let i = 0; i < 5; i++) { c.save(); c.translate(-92 + i * 46, -172); if (i < 4 || messo) { if (messo) c.rotate(Math.sin(T * 9 + i) * .2); bandiera(c, COL[f[i] || a]); } else vuoto(c, 'M-19-22H19L0 27Z'); c.restore(); } } };
+  },
+};
+
+/* ===== Missioni ===== */
+const CIELI = { gatto: ['#4fbdf2', '#dff6ff', '#9bd98a', '#6cc65f', '#57b54b'], torta: ['#ff9a76', '#ffe6b8', '#e8a0b8', '#c9779c', '#8fbf5a'], stella: ['#1b1a4d', '#5b4aa8', '#3d3a86', '#302d6e', '#3f4c9a'] };
+const MISSIONI = [
+  { id: 'gatto', carico: null }, // un gattino è rimasto sull'albero
+  { id: 'torta', carico: torta }, // portare la torta alla festa
+  { id: 'stella', carico: c => { c.translate(0, -36); stella(c, .75); } }, // riportare in cielo una stella caduta
+];
+const albero = c => { rett(c, 10, -130, 34, 132, 8, '#8f5a3c'); linea(c, 'M22-110Q-10-140-50-136', '#8f5a3c', 15); tondo(c, 66, -172, 50, '#2f9a4a'); tondo(c, 14, -196, 40, '#3aae58'); tondo(c, 58, -206, 34, '#4cc069'); };
+const KEY = 'ruspina-1'; let fatte = {}; try { fatte = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (_) { }
+
+let T = 0, modo = 'scelta', mt = 0, X = 0, Y = 0, VY = 0, vel = 0, M = MISSIONI[0], tappe = [], qui = 0, bulloni = [], pezzi = [], carte = [], volo = null, detto = false, prima = true, sel = -1, felice = 0;
+const terra = () => Base.alto + (Base.h - Base.alto) * .47, vx = () => Math.max(125, Base.w * .24), DIST = () => Math.min(Base.w * .43, 370);
+const vai = m => { modo = m; mt = 0; bottone.hidden = m === 'scelta' || m === 'finale'; };
+function parti(m) {
+  M = m; X = Y = VY = vel = qui = 0; pezzi = []; detto = false; const t = mescola(Object.keys(TIPI)).slice(0, DOMANDE);
+  tappe = t.map((k, i) => ({ ...TIPI[k](i ? 3 : 2), k, x: 1150 + i * STRADA, r: 0 })); bulloni = [];
+  for (let i = 0; i <= DOMANDE; i++) for (let j = 0; j < 5; j++) bulloni.push({ x: 420 + i * STRADA + j * 78, y: i % 2 ? -52 : -70 - Math.sin(j / 4 * Math.PI) * 105 });
+  Base.passi(0, DOMANDE); vai('guida'); [392, 523].forEach((f, i) => nota(f, .14, i * .13, 'square', .07));
+}
+const arrivo = () => 1150 + DOMANDE * STRADA;
+function chiedi() { const q = tappe[qui]; carte = q.o.map(v => ({ v, no: 0, scossa: 0 })); sel = -1; vai('domanda'); nota(440, .12); nota(587, .2, .12); }
+function posto(i) { const n = carte.length, l = Math.min(158, Base.w / 3.5), g = 20, y = Math.min(Base.h - l / 2 - 16, terra() + (Base.h - terra()) * .64 + 14); return [Base.w / 2 + (i - (n - 1) / 2) * (l + g), y, l]; }
+function rispondi(i) {
+  const k = carte[i], q = tappe[qui]; if (modo !== 'domanda' || mt < .3 || !k || k.no) return;
+  if (k.v !== q.v) { k.no = 1; k.scossa = 1; nota(240, .2, 0, 'sine', .2, 190); mt = Math.min(mt, AIUTO - 2.5); return; } // nessun rimprovero: la carta si spegne e si riprova
+  volo = { i }; prima = false; vai('risolvi'); [523, 659, 784, 1047].forEach((f, j) => nota(f, .2, .45 + j * .09));
+}
+function scoppio(x, y, n) { for (let i = 0; i < n; i++) { const a = Math.random() * 7, s = 80 + Math.random() * 200; pezzi.push({ x, y, a: Math.cos(a) * s, b: Math.sin(a) * s - 90, l: 1, c: uno(Object.values(COL)) }); } }
+function passo(dt) {
+  T += dt; mt += dt; felice = Math.max(0, felice - dt); for (const p of pezzi) { p.l -= dt * 1.2; p.b += 420 * dt; p.x += p.a * dt; p.y += p.b * dt; } pezzi = pezzi.filter(p => p.l > 0);
+  for (const k of carte) k.scossa = Math.max(0, k.scossa - dt * 2);
+  if (Y < 0 || VY < 0) { VY += 1500 * dt; Y += VY * dt; if (Y >= 0) Y = VY = 0; }
+  if (modo === 'guida') {
+    const fermata = (qui < DOMANDE ? tappe[qui].x : arrivo()) - DIST(), resta = fermata - X; vel += (Math.min(VELOCE, Math.max(40, resta * 1.8)) - vel) * Math.min(1, dt * 5); X = Math.min(fermata, X + vel * dt);
+    for (const b of bulloni) if (!b.p && Math.abs(b.x - X) < 95 && b.y > Y - 165 && b.y < Y + 10) { b.p = 1; felice = .5; nota([523, 587, 659, 784, 880][(b.x / 78 | 0) % 5], .15); scoppio(b.x, b.y, 4); }
+    if (resta < 1 && Y === 0) { vel = 0; if (qui < DOMANDE) chiedi(); else { vai('finale'); Base.fanfara(); } }
+  }
+  if (modo === 'risolvi') { const q = tappe[qui]; if (mt > .55 && !q.messo) { q.messo = 1; felice = 2.5; scoppio(q.x + q.dove[0], q.dove[1], 22); } q.r = lim((mt - .8) / .8); if (mt > 1.9) { qui++; Base.passi(qui, DOMANDE); carte = []; volo = null; vai('guida'); } }
+  if (modo === 'finale') { felice = 1; if (mt > 3.8 && !detto) { detto = true; fatte[M.id] = 1; try { localStorage.setItem(KEY, JSON.stringify(fatte)); } catch (_) { } Base.fine(() => { Base.passi(0, 0); vai('scelta'); }); } }
+}
+
+/* ===== Disegno ===== */
+function ruspina(c, o = {}) { // guarda a destra, origine a terra
+  ovale(c, 0, 2, 108, 11, '#00000030'); c.save(); c.translate(0, vel ? Math.sin(T * 30) * 1.2 : 0);
+  if (!o.senza) { const s = Math.sin(T * 2) * .05 - (felice ? .25 + Math.sin(T * 9) * .12 : 0); c.save(); c.translate(-6, -88); c.rotate(s); linea(c, 'M0 0L40-62L98-34', '#c98a00', 21); linea(c, 'M0 0L40-62L98-34', '#ffcf2e', 14); tondo(c, 40, -62, 9, INK); c.translate(100, -34); c.rotate(.2 - s); forma(c, 'M-14-8H24L30 24Q4 36-16 20Z', '#8d90a8'); forma(c, 'M24 18L36 28 26 32Z', '#fff'); c.restore(); }
+  rett(c, -92, -44, 176, 44, 22, '#2d2a40'); rett(c, -84, -36, 160, 28, 14, '#4b4766'); for (let i = 0; i < 4; i++) { const x = -66 + i * 44; tondo(c, x, -22, 14, '#ffcf2e'); c.save(); c.translate(x, -22); c.rotate(X / 16); c.fillStyle = '#c98a00'; c.fillRect(-2.500, -11, 5, 22); c.fillRect(-11, -2.500, 22, 5); c.restore(); }
+  rett(c, -94, -66, 88, 26, 7, '#6238b5'); if (o.carico) { c.save(); c.translate(-56, -64); c.scale(.8, .8); o.carico(c); c.restore(); }
+  forma(c, 'M-16-42V-124Q-16-136-4-136H26Q36-136 40-126L52-92H74Q92-90 92-72V-42Z', '#7a4fd0'); forma(c, 'M-16-42V-54H92V-42Z', '#5a34a8'); forma(c, 'M-4-122H22Q27-122 29-117L39-92H-4Z', '#c9efff'); forma(c, 'M4-122H14L4-96H-4V-104Z', '#ffffff90'); ovale(c, 6, -139, 26, 5, '#ffcf2e');
+  const b = T % 3.500 < .12; for (const [x, y, r] of [[90, -88, 13], [70, -86, 17]]) { tondo(c, x, y, r, '#fff'); if (b) linea(c, `M${x - r * .6} ${y}h${r * 1.200}`, INK, 3.500); else { tondo(c, x + 4, y, r * .5, INK); tondo(c, x + 6, y - 3, r * .18, '#fff'); } }
+  tondo(c, 56, -62, 6, '#ff9dc2'); if (felice) { ovale(c, 78, -59, 10, 8, '#5a1238'); ovale(c, 78, -55, 6, 3.500, '#ff7a94'); } else linea(c, 'M68-61Q78-52 88-62', INK, 4); c.restore();
+}
+function sfondo(c, id, cam, gy) {
+  const [a, b, f, m, g] = CIELI[id], w = Base.w, s = c.createLinearGradient(0, 0, 0, gy); s.addColorStop(0, a); s.addColorStop(1, b); c.fillStyle = s; c.fillRect(0, 0, w, gy);
+  const giro = (v, passo, fn) => { const o = cam * v; for (let i = Math.floor(o / passo) - 1; i * passo - o < w + passo; i++) fn(i * passo - o, i, caso(i + passo)); };
+  if (id === 'stella') { for (let i = 0; i < 45; i++) { c.globalAlpha = .4 + .6 * Math.abs(Math.sin(T + i)); tondo(c, caso(i) * w, caso(i + 60) * gy * .85, 1.500 + caso(i + 7) * 2, '#fff'); } c.globalAlpha = 1; tondo(c, w * .86, Base.alto + 46, 34, '#fff2c2'); tondo(c, w * .86 - 14, Base.alto + 38, 30, a); } else { tondo(c, w * .84, Base.alto + 44, 36, '#fff3a8'); giro(.15, 330, (x, i, r) => { const y = Base.alto + 26 + r * 60; for (const [p, q, z] of [[0, 0, 18], [22, -9, 24], [46, 0, 18]]) tondo(c, x + p, y + q, z, '#ffffffc8'); }); }
+  giro(.2, 260, (x, i, r) => ovale(c, x, gy, 210, 70 + r * 70, f)); giro(.45, 300, (x, i, r) => ovale(c, x, gy + 12, 220, 46 + r * 40, m));
+  giro(.8, 280, (x, i, r) => { if (r < .55) { rett(c, x - 6, gy - 46, 12, 50, 4, '#8f5a3c'); tondo(c, x, gy - 66, 28 + r * 14, id === 'stella' ? '#25225c' : id === 'torta' ? '#d9576f' : '#3a9e50'); } else { ovale(c, x, gy, 38, 22, id === 'stella' ? '#25225c' : '#4aa845'); } });
+  c.fillStyle = g; c.fillRect(0, gy, w, Base.h); c.fillStyle = '#b98a5c'; c.fillRect(0, gy, w, 34); c.fillStyle = '#d6aa78'; c.fillRect(0, gy, w, 9); giro(1, 170, (x, i, r) => { ovale(c, x, gy + 22, 9, 4, '#9c7148'); const y = gy + 60 + r * (Base.h - gy - 80); for (let k = 0; k < 5; k++) tondo(c, x + Math.cos(k * 1.257) * 7, y + Math.sin(k * 1.257) * 7, 5, r > .5 ? '#ffffffb0' : '#ffe08ab0'); });
+}
+function finale(c, gy, cam) {
+  const x = arrivo() - cam, t = modo === 'finale' ? mt : 0, me = X - cam; c.save(); c.translate(x, gy);
+  if (M.id === 'gatto') {
+    albero(c); const su = [-46, -196], casa = [me - x - 56, -122], k = dolce(lim((t - 1.3) / 1.2)), braccio = dolce(lim(t / 1.1)) * (1 - dolce(lim((t - 2.6) / .8)));
+    if (braccio > 0) { const a = [me - x - 6, -88], px = a[0] + (su[0] - a[0]) * braccio, py = a[1] + (su[1] + 58 - a[1]) * braccio; linea(c, `M${a}L${px} ${py}`, '#c98a00', 20); linea(c, `M${a}L${px} ${py}`, '#ffcf2e', 13); rett(c, px - 40, py - 6, 80, 14, 7, '#8d90a8'); }
+    c.restore(); const g = [x + su[0] + (casa[0] - su[0]) * k, gy + su[1] + (casa[1] - su[1]) * k - Math.sin(k * Math.PI) * 30]; return () => { if (!k) linea(c, `M${g[0] + 26} ${g[1] + 50}q26 4 24-18`, '#d97720', 10); muso(c, 'gatto', g[0], g[1] - (t > 2.6 ? Math.abs(Math.sin(T * 8)) * 12 : 0), 100); if (t > 2.6) for (let i = 0; i < 3; i++) { const u = (t * .7 + i / 3) % 1; c.save(); c.globalAlpha = 1 - u; c.translate(g[0] - 30 + i * 30, g[1] - 40 - u * 70); c.scale(.35, .35); forma(c, SAGOME.cuore, '#ff5c8a'); c.restore(); } };
+  }
+  if (M.id === 'torta') {
+    for (let i = 0; i < 5; i++) { const y = -150 - (i % 2) * 34 - lim(t - 1.4, 0, 9) * 60, a = -80 + i * 48; linea(c, `M${a} ${y + 26}Q${a + 6} ${y + 60} ${a} ${y + 90}`, '#ffffffb0', 2.500); ovale(c, a, y, 21, 26, Object.values(COL)[i]); ovale(c, a - 7, y - 9, 5, 8, '#ffffff70', .4); }
+    c.save(); c.translate(52, 0); animale(c, 'elefante', t > 1.4 ? Math.abs(Math.sin(T * 8)) * 20 : 0); forma(c, 'M-20-128L20-128 0-172Z', COL.verde); tondo(c, 0, -172, 7, '#fff'); c.restore(); rett(c, -96, -44, 92, 12, 5, '#fff'); rett(c, -86, -34, 9, 36, 3, '#c98a4e'); rett(c, -23, -34, 9, 36, 3, '#c98a4e'); c.restore();
+    const k = dolce(lim((t - .3) / 1)), a = [me - 56, gy - 64], b = [x - 50, gy - 44]; return () => { if (t) { c.save(); c.translate(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k - Math.sin(k * Math.PI) * 90); c.scale(.8, .8); torta(c); c.restore(); } };
+  }
+  animale(c, 'coniglio', t > 1.4 ? Math.abs(Math.sin(T * 8)) * 22 : 0); c.restore(); const k = dolce(lim((t - .3) / 1.4)), a = [me - 56, gy - 95], b = [Base.w * .56, Base.alto + 78];
+  return () => { if (!t) return; if (k === 1) for (let i = 0; i < 12; i++) { const q = i * Math.PI / 6 + T * .5; linea(c, `M${b[0] + Math.cos(q) * 78} ${b[1] + Math.sin(q) * 78}L${b[0] + Math.cos(q) * (100 + Math.sin(T * 7 + i) * 10)} ${b[1] + Math.sin(q) * (100 + Math.sin(T * 7 + i) * 10)}`, '#ffe89a', 6); } c.save(); c.translate(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k); c.rotate(k * Math.PI * 2); stella(c, .6 + k * .5); c.restore(); };
+}
+function posMissione(i) { const col = Base.h > Base.w * 1.1, a = Base.h - Base.alto, l = col ? Math.min(a / 3.5, 300) : Math.min(Base.w / 3.6, a * .56, 330), g = l * .12; return col ? [Base.w / 2, Base.alto + a * .5 + (i - 1) * (l + g), l] : [Base.w / 2 + (i - 1) * (l + g), Base.alto + a * .38, l]; }
+function scelta(c) {
+  const gy = Base.h * .86; sfondo(c, 'gatto', T * 26, gy);
+  MISSIONI.forEach((m, i) => {
+    const [x, y, l] = posMissione(i), k = l / 250 * (1 + Math.sin(T * 3 + i * 2) * .015); c.save(); c.translate(x, y); c.scale(k, k); rett(c, -125, -116, 250, 250, 40, '#00000030'); rett(c, -125, -125, 250, 250, 40, sel === i ? '#ffcf2e' : '#fff'); c.beginPath(); c.roundRect(-113, -113, 226, 226, 30); c.clip();
+    const s = c.createLinearGradient(0, -113, 0, 80); s.addColorStop(0, CIELI[m.id][0]); s.addColorStop(1, CIELI[m.id][1]); c.fillStyle = s; c.fillRect(-113, -113, 226, 226); c.fillStyle = CIELI[m.id][4]; c.fillRect(-113, 74, 226, 50);
+    if (m.id === 'gatto') { c.save(); c.translate(14, 84); c.scale(.82, .82); albero(c); muso(c, 'gatto', -46, -196 + Math.sin(T * 4) * 4, 108); c.restore(); tondo(c, -66, 6, 7, '#5cc4f2'); }
+    if (m.id === 'torta') { c.save(); c.translate(46, 88); c.scale(.95, .95); animale(c, 'elefante', 0); forma(c, 'M-20-128L20-128 0-172Z', COL.verde); c.restore(); c.save(); c.translate(-56, 88); torta(c); c.restore(); }
+    if (m.id === 'stella') { for (let j = 0; j < 14; j++) tondo(c, caso(j) * 220 - 110, caso(j + 9) * 130 - 105, 2.500, '#fff'); c.setLineDash([8, 10]); linea(c, 'M-20 20Q20-20 52-52', '#ffe89a', 5); c.setLineDash([]); c.save(); c.translate(62, -58); vuoto(c, SAGOME.stella); c.restore(); c.save(); c.translate(-40, 42 + Math.sin(T * 4) * 4); c.rotate(-.25); stella(c, .95); c.restore(); }
+    c.restore(); if (fatte[m.id]) { c.save(); c.translate(x + l * .43, y - l * .43); c.scale(.6, .6); tondo(c, 0, 0, 52, '#fff'); forma(c, SAGOME.stella, '#ffb52e'); c.restore(); }
+  });
+  if (Base.w > Base.h) { c.save(); c.translate(Base.w * .5, gy + 6); c.scale(.62, .62); vel = 1; X = T * 60; ruspina(c); c.restore(); }
+}
+function disegna(c) {
+  if (modo === 'scelta') return scelta(c);
+  const gy = terra(), cam = X - vx(), w = Base.w; sfondo(c, M.id, cam, gy);
+  for (const q of tappe) if (Math.abs(q.x - cam - w / 2) < w / 2 + 260) { c.save(); c.translate(q.x - cam, gy); q.scena(c, q.r, q.messo); c.restore(); }
+  for (const b of bulloni) if (!b.p && b.x > cam - 40 && b.x < cam + w + 40) { c.save(); c.translate(b.x - cam, gy + b.y + Math.sin(T * 4 + b.x) * 4); c.rotate(T * 1.5); for (let i = 0; i < 6; i++) { c.rotate(Math.PI / 3); rett(c, -6, -26, 12, 14, 3, '#e0a400'); } tondo(c, 0, 0, 19, '#ffcf2e'); tondo(c, 0, 0, 8, '#fff'); c.restore(); }
+  const sopra = arrivo() - cam < w + 300 ? finale(c, gy, cam) : null;
+  c.save(); c.translate(X - cam, gy + 5 + Y); c.rotate(lim(VY / 4500, -.12, .12)); ruspina(c, { carico: modo === 'finale' ? null : M.carico, senza: modo === 'finale' && M.id === 'gatto' }); c.restore(); if (sopra) sopra();
+  if (modo === 'domanda' || (modo === 'risolvi' && mt < .55)) {
+    const q = tappe[qui], giusta = carte.findIndex(k => k.v === q.v), aiuto = modo === 'domanda' && (mt > AIUTO || (carte.length - carte.filter(k => k.no).length === 1 && mt > .5));
+    carte.forEach((k, i) => {
+      const [x, y, l] = posto(i), e = modo === 'domanda' ? dolce(lim(mt * 3 - i * .35)) : 1, s = l / 158, via = volo && volo.i === i; if (via) return; c.save(); c.globalAlpha = k.no ? .35 : volo ? 1 - mt / .55 : 1; c.translate(x + Math.sin(k.scossa * 22) * 10 * k.scossa, y + (1 - e) * 260); c.scale(s, s); if (aiuto && i === giusta) { c.rotate(Math.sin(T * 12) * .07); c.scale(1.07, 1.07); }
+      rett(c, -79, -70, 158, 156, 30, '#00000035'); rett(c, -79, -79, 158, 158, 30, sel === i || (aiuto && i === giusta) ? '#ffcf2e' : '#7a4fd0'); rett(c, -71, -71, 142, 142, 24, '#fff'); q.carta(c, k.v); c.restore();
+    });
+    if (volo) { const [x, y] = posto(volo.i), t = dolce(lim(mt / .55)), z = 1 + ((q.cresce || 1) - 1) * t; c.save(); c.translate(x + (q.x - cam + q.dove[0] - x) * t, y + (gy + q.dove[1] - y) * t - Math.sin(t * Math.PI) * 50); c.scale(z, z); q.carta(c, volo && carte[volo.i].v); c.restore(); }
+    if (modo === 'domanda' && prima && mt > 3) { const [x, y] = posto(giusta); Base.mano(c, x + 14, y + 20 + Math.abs(Math.sin(T * 4)) * 14); }
+  }
+  for (const p of pezzi) { c.globalAlpha = lim(p.l * 2); rett(c, p.x - cam - 7, gy + p.y - 5, 14, 10, 3, p.c); } c.globalAlpha = 1;
+}
+Base.avvia({ titolo: 'Ruspina in Missione', chiave: 'ruspina', passo, disegna, misura() { if (modo === 'domanda' || modo === 'risolvi') X = tappe[qui].x - DIST(); if (modo === 'finale') X = arrivo() - DIST(); } });
+const bottone = Base.pulsante('Scegli la missione', Base.icona('<path d="M6 21V4h12l-3 4 3 4H6"/>', 'none'), () => { Base.passi(0, 0); carte = []; volo = null; vai('scelta'); });
+function salta() { if (modo === 'guida' && Y === 0) { VY = -640; felice = .7; nota(260, .22, 0, 'sine', .2, 660); } }
+Base.canvas.addEventListener('pointerdown', e => {
+  e.preventDefault(); const [x, y] = Base.punto(e), dentro = ([a, b, l]) => Math.abs(x - a) < l / 2 + 8 && Math.abs(y - b) < l / 2 + 8; sel = -1;
+  if (modo === 'scelta') { const i = MISSIONI.findIndex((_, i) => dentro(posMissione(i))); if (i >= 0) parti(MISSIONI[i]); }
+  else if (modo === 'domanda') rispondi(carte.findIndex((_, i) => dentro(posto(i)))); else salta();
+});
+addEventListener('keydown', e => {
+  if (e.repeat || e.target.tagName === 'BUTTON' || e.ctrlKey || e.metaKey) return; const n = modo === 'scelta' ? 3 : modo === 'domanda' ? carte.length : 0, ok = i => modo === 'scelta' ? parti(MISSIONI[i]) : rispondi(i);
+  if (e.key === ' ' || /^(Arrow|Enter)/.test(e.key)) e.preventDefault(); if (!n) { if (e.key === ' ' || e.key === 'ArrowUp') salta(); return; }
+  if (e.key === 'ArrowRight') sel = (sel + 1) % n; else if (e.key === 'ArrowLeft') sel = (Math.max(sel, 0) + n - 1) % n; else if ((e.key === ' ' || e.key === 'Enter') && sel >= 0) { const i = sel; sel = -1; ok(i); } else if (+e.key >= 1 && +e.key <= n) ok(e.key - 1);
+});
+Base.passi(0, 0); vai('scelta');
+</script>
+</body>
+</html>

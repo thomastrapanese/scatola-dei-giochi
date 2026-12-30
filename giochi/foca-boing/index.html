@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Foca Boing</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&display=swap">
+</head>
+<body>
+<script src="../../shell/plugin.js"></script>
+<script src="../../shell/base.js"></script>
+<script>
+/* ===== Cose facili da cambiare ===== */
+const LENTA = 230, VELOCE = 330;   // velocità della palla, all'inizio e al massimo
+const PESCI = 12;                  // pesci da prendere per vincere
+const LARGA = 120;                 // metà della lunghezza della barca
+
+const { tondo, ovale, forma, linea, nota } = Base, INK = '#22304a', RP = 40;
+// Il campo ha un lato lungo (u) e uno corto (v): in orizzontale si gioca da sinistra, in verticale dal basso
+let T = 0, L = 900, K = 500, dritto = false, due = false, foche = [{ v: 250, m: 250, s: 0 }, { v: 250, m: 250, s: 0 }], palla = { u: 450, v: 250, du: -1, dv: .3, q: LENTA, g: 0 }, pesci = [], spruzzi = [], presi = 0, finito = false, attesa = 1, mosso = false, dita = new Map(), tasti = new Set();
+const xy = (u, v) => dritto ? [v, Base.h - u] : [u, Base.alto + v], uv = (x, y) => dritto ? [Base.h - y, x] : [x, y - Base.alto], lim = v => Math.max(LARGA * .8, Math.min(K - LARGA * .8, v));
+function misura() { const l = L, k = K; dritto = Base.h > Base.w; L = dritto ? Base.h - Base.alto : Base.w; K = dritto ? Base.w : Base.h - Base.alto; for (const o of [...foche, palla, ...pesci]) { if (o.u) o.u *= L / l; o.v *= K / k; if (o.m) o.m *= K / k; } }
+function pesce() { pesci.push({ u: L * (.3 + Math.random() * .4), v: 60 + Math.random() * (K - 120), d: Math.random() < .5 ? -1 : 1, c: ['#ff8a3d', '#ffd23c', '#ff6f9c', '#8fe06a'][Math.random() * 4 | 0], n: T, f: Math.random() * 7 }); }
+function nuovo() { presi = 0; finito = false; pesci = []; for (let i = 0; i < 3; i++) pesce(); palla = { u: L / 2, v: K / 2, du: -.93, dv: .36, q: LENTA, g: 0 }; attesa = 1; Base.passi(0, PESCI); }
+function schizzo(u, v, n, c = '#fff') { for (let i = 0; i < n; i++) { const a = Math.random() * 7, s = 70 + Math.random() * 190; spruzzi.push({ u, v, a: Math.cos(a) * s, b: Math.sin(a) * s, l: 1, c }); } }
+function passo(dt) {
+  T += dt; for (const s of spruzzi) { s.l -= dt * 1.7; s.u += s.a * dt; s.v += s.b * dt; } spruzzi = spruzzi.filter(s => s.l > 0);
+  const [A, B] = foche, t = (...k) => k.some(x => tasti.has(x)); // tasti: in due W/S e frecce, da soli vanno bene tutti
+  let a = (t('w', 'a') ? -1 : 0) + (t('s', 'd') ? 1 : 0), b = (t('ArrowUp', 'ArrowLeft') ? -1 : 0) + (t('ArrowDown', 'ArrowRight') ? 1 : 0);
+  if (!due) { a = a || b; b = 0; } A.m = lim(A.m + a * 560 * dt); B.m = lim(B.m + b * 560 * dt);
+  if (!due) { const viene = palla.du > 0 && palla.u > L * .3, d = (viene ? palla.v + Math.sin(T) * 45 : K / 2) - B.m; B.m = lim(B.m + Math.max(-1, Math.min(1, d / 30)) * 330 * dt); } // l'amica tricheco
+  for (const f of foche) { f.v += (f.m - f.v) * Math.min(1, dt * 14); f.s = Math.max(0, f.s - dt * 2.5); }
+  for (const p of pesci) { p.v += p.d * 38 * dt; p.u += Math.sin(T + p.f) * 14 * dt; if (p.v < 45) p.d = 1; if (p.v > K - 45) p.d = -1; }
+  if (finito) return; if (attesa > 0) { attesa -= dt; return; }
+  const q = palla; q.q = Math.min(VELOCE, q.q + dt * 3); q.u += q.du * q.q * dt; q.v += q.dv * q.q * dt; q.g += dt * 4 * (q.dv || 1);
+  if (q.v < RP) { q.v = RP; q.dv = Math.abs(q.dv); nota(300, .1, 0, 'sine'); } if (q.v > K - RP) { q.v = K - RP; q.dv = -Math.abs(q.dv); nota(300, .1, 0, 'sine'); }
+  for (const [f, lato] of [[A, 0], [B, 1]]) {
+    const d = lato ? L - q.u : q.u; if ((lato ? q.du < 0 : q.du > 0)) continue;
+    if (d < 88 + RP && d > 45 && Math.abs(q.v - f.v) < LARGA + RP * .6) { const g = Math.max(-1, Math.min(1, (q.v - f.v) / LARGA)) * .8 + (Math.random() - .5) * .25; q.du = Math.cos(g) * (lato ? -1 : 1); q.dv = Math.sin(g); f.s = 1; nota(lato ? 330 : 262, .22, 0, 'triangle', .22, lato ? 660 : 523); schizzo(q.u, q.v, 6); }
+    else if (d < RP) { q.du *= -1; q.q = LENTA; schizzo(q.u, q.v, 26, '#d8f3ff'); nota(520, .35, 0, 'sine', .2, 130); } // sfuggita: un'onda la rimanda indietro
+  }
+  for (const p of pesci) if (T - p.n > .4 && Math.hypot(p.u - q.u, p.v - q.v) < RP + 36) { p.via = 1; presi++; schizzo(p.u, p.v, 14, p.c); [523, 659, 784].forEach((f, i) => nota(f + presi * 12, .14, i * .06)); Base.passi(presi, PESCI); }
+  if (pesci.some(p => p.via)) { pesci = pesci.filter(p => !p.via); if (presi >= PESCI) { finito = true; Base.fanfara(); setTimeout(() => Base.fine(nuovo), 900); } else while (pesci.length < Math.min(3, PESCI - presi)) pesce(); }
+}
+function foca(c, f, lato) {
+  const [x, y] = xy(lato ? L - 58 : 58, f.v), tri = lato, col = tri ? '#a8705a' : '#7f93b8', chi = tri ? '#d9a68c' : '#c3d0e6', ver = lato ? '#ffb52e' : '#ff5c6c';
+  c.save(); c.translate(x, y); if (dritto) c.rotate(Math.PI / 2);
+  ovale(c, 0, 8, 37, LARGA + 4, '#00000025'); c.fillStyle = ver; c.beginPath(); c.roundRect(-32, -LARGA, 64, LARGA * 2, 32); c.fill(); c.fillStyle = '#fff'; for (const s of [-1, 1]) c.fillRect(-32, s * LARGA * .66 - 8, 64, 16); c.fillStyle = '#ffffff45'; c.fillRect(-22, -LARGA + 26, 8, LARGA * 2 - 52);
+  if (dritto) c.rotate(-Math.PI / 2); c.scale(1 + f.s * .14, 1 + f.s * .14); if (finito) c.translate(0, -Math.abs(Math.sin(T * 7 + lato)) * 14);
+  ovale(c, -40, 27, 20, 10, col, .5); ovale(c, 40, 27, 20, 10, col, -.5); tondo(c, 0, 0, 43, col); ovale(c, -14, -25, 14, 7, '#ffffff35', -.4);
+  if (tri) { forma(c, 'M-15 20L-8 20-10 45Z M8 20L15 20 10 45Z', '#fff'); }
+  ovale(c, -11, 14, 14, 11, chi); ovale(c, 11, 14, 14, 11, chi); ovale(c, 0, 5, 8, 6, INK);
+  for (const s of [-1, 1]) { tondo(c, s * 18, -8, 7.5, INK); tondo(c, s * 18 + 2, -11, 2.6, '#fff'); tondo(c, s * 30, 8, 5, '#ff9fb0'); linea(c, `M${s * 17} 13L${s * 36} 10M${s * 17} 17L${s * 35} 20`, INK, 2); }
+  if (f.s || finito) ovale(c, 0, 29, 8, 7, '#7a1f3d'); else if (!tri) linea(c, 'M-7 27Q0 33 7 27', INK, 3); c.restore();
+}
+function disegna(c) {
+  const w = Base.w, h = Base.h; c.fillStyle = '#2f9be0'; c.fillRect(0, 0, w, h);
+  for (let i = 0; i < 34; i++) { const x = (i * 173.7 + T * 12) % (w + 80) - 40, y = (i * 97.3) % h; linea(c, `M${x - 18} ${y}q9-9 18 0t18 0`, '#ffffff38', 4); }
+  c.fillStyle = '#eaf7ff'; const g = 26; for (const lato of [0, 1]) { c.beginPath(); for (let i = 0; i <= 14; i++) { const [x, y] = xy(lato ? L - g - Math.sin(i * 2.3) * 9 : g + Math.sin(i * 1.9) * 9, K * i / 14); c.lineTo(x, y); } for (const v of [K, 0]) c.lineTo(...xy(lato ? L + 9 : -9, v)); c.fill(); }
+  for (const p of pesci) { const [x, y] = xy(p.u, p.v), k = Math.min(1, (T - p.n) * 3) * 1.15, s = Math.sin(T * 9 + p.f) * .25; c.save(); c.translate(x, y); c.scale((p.d > 0 ? 1 : -1) * k, k); ovale(c, 2, 22, 28, 7, '#00000018'); c.save(); c.translate(-22, 0); c.rotate(s); forma(c, 'M6 0L-20-17Q-12 0-20 17Z', p.c); c.restore(); ovale(c, 0, 0, 29, 19, p.c); ovale(c, 2, 8, 20, 8, '#ffffff60'); forma(c, 'M-8-17Q2-32 12-15Z', p.c); linea(c, 'M7-11Q1 0 7 11', '#ffffff90', 3); tondo(c, 17, -5, 6, '#fff'); tondo(c, 18, -5, 3.2, INK); c.restore(); }
+  foca(c, foche[0], 0); foca(c, foche[1], 1);
+  if (!finito) { const [x, y] = xy(palla.u, palla.v); ovale(c, x, y + 32, 28, 8, '#00000022'); c.save(); c.translate(x, y); c.rotate(palla.g); ['#ff5c6c', '#fff', '#ffd23c', '#fff', '#3fbf7f', '#fff'].forEach((f, i) => { c.fillStyle = f; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, RP, i * Math.PI / 3, (i + 1) * Math.PI / 3 + .02); c.fill(); }); tondo(c, 0, 0, 8, '#fff'); c.restore(); ovale(c, x - 11, y - 14, 9, 6, '#ffffffa0', -.6); }
+  for (const s of spruzzi) { const [x, y] = xy(s.u, s.v); tondo(c, x, y, 9 * s.l, s.c); }
+  if (!mosso) { const [x, y] = xy(135, K / 2 + Math.sin(T * 2.5) * K * .2); Base.mano(c, x, y); }
+}
+Base.avvia({ titolo: 'Foca Boing', passo, disegna, misura });
+const teste = n => Base.icona('<circle cx="' + (n > 1 ? 7 : 12) + '" cy="8" r="3.400"/><path d="M' + (n > 1 ? 2 : 6) + ' 19q0-6 ' + (n > 1 ? '5-6 5 0 5 6' : '6-6 6 0 6 6') + 'z"/>' + (n > 1 ? '<circle cx="17" cy="8" r="3.400"/><path d="M12 19q0-6 5-6 5 0 5 6z"/>' : ''), 'currentColor');
+const quanti = Base.pulsante('Un giocatore', teste(1), b => { due = !due; b.innerHTML = teste(due ? 2 : 1); b.setAttribute('aria-label', due ? 'Due giocatori' : 'Un giocatore'); dita.clear(); nota(due ? 784 : 523, .15); });
+const tocca = e => { const [u, v] = uv(...Base.punto(e)); if (!dita.has(e.pointerId)) dita.set(e.pointerId, due && u > L / 2 ? 1 : 0); foche[dita.get(e.pointerId)].m = lim(v); mosso = true; };
+Base.canvas.addEventListener('pointerdown', e => { e.preventDefault(); tocca(e); }); Base.canvas.addEventListener('pointermove', e => { if (dita.has(e.pointerId)) tocca(e); });
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => dita.delete(e.pointerId));
+const nome = e => e.key.length === 1 ? e.key.toLowerCase() : e.key;
+addEventListener('keydown', e => { if (/^Arrow/.test(e.key)) e.preventDefault(); if (/^(Arrow.*|[wasd])$/.test(nome(e))) mosso = true; tasti.add(nome(e)); }); addEventListener('keyup', e => tasti.delete(nome(e))); addEventListener('blur', () => tasti.clear());
+nuovo();
+</script>
+</body>
+</html>

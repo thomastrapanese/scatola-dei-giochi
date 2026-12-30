@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Trenino Ciuf</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&display=swap">
+</head>
+<body>
+<script src="../../shell/plugin.js"></script>
+<script src="../../shell/base.js"></script>
+<script src="../../shell/animali.js"></script>
+<script>
+/* ===== Cose facili da cambiare ===== */
+const MOSSA = .6;      // secondi per ogni casella
+const AIUTO = 8;       // secondi di pausa prima che la manina suggerisca
+const VAGONI = 8;      // frecce al massimo in un treno
+// T treno, S stazione, A animale da caricare, # albero, ~ laghetto, M mucca, . prato
+const LIVELLI = [
+  ['T.S'],
+  ['S..T'],
+  ['.S.', '...', '.T.'],
+  ['T..', '..S'],
+  ['S..', '...', '..T'],
+  ['T#S', '...'],
+  ['T.M.', '..M.', '...S'],
+  ['A...', 'T..S'],
+  ['..A', 'T#.', '..S'],
+  ['A.#.', 'T.A.', '...S'],
+];
+
+const { tondo, ovale, forma, linea, nota, calmo } = Base, INK = '#22304a';
+// Direzioni: 0 destra, 1 giù, 2 sinistra, 3 su. Ognuna ha il suo colore e la sua nota
+const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1];
+const COLORI = ['#ef4444', '#8b55d9', '#f59e0b', '#2f7bea'], NOTE = [523, 392, 440, 659];
+const PASSEGGERI = ['gatto', 'cane', 'coniglio', 'maiale', 'rana', 'leone', 'elefante', 'panda', 'pulcino', 'pinguino', 'volpe'];
+const mescola = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const rett = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
+const caso = i => { const s = Math.sin(i * 127.1 + 9) * 43758.5; return s - Math.floor(s); };
+const dolce = t => t * t * (3 - 2 * t);
+const salto = (v = 6) => calmo ? 0 : Math.abs(Math.sin(T * v));
+
+/* ===== Livelli e percorsi ===== */
+function leggi(righe) {
+  const l = { righe, col: righe[0].length, rig: righe.length, animali: [] }, chi = mescola(PASSEGGERI);
+  righe.forEach((r, y) => [...r].forEach((k, x) => {
+    if (k === 'T') l.via = [x, y];
+    if (k === 'S') l.meta = [x, y];
+    if (k === 'A') l.animali.push({ x, y, chi: chi.pop() });
+  }));
+  l.tutti = (1 << l.animali.length) - 1;
+  const s = strada(l, ...l.via, 0); l.max = s ? Math.min(VAGONI, s.length + 2) : 0; l.minimo = s ? s.length : 0;
+  return l;
+}
+const libero = (l, x, y) => x >= 0 && y >= 0 && x < l.col && y < l.rig && !'#~M'.includes(l.righe[y][x]);
+const carica = (l, x, y, presi) => l.animali.reduce((p, a, i) => a.x === x && a.y === y ? p | 1 << i : p, presi);
+const arrivato = (l, x, y, presi) => x === l.meta[0] && y === l.meta[1] && presi === l.tutti;
+function strada(l, x, y, presi) { // le mosse più corte fino alla stazione, passando a prendere gli animali
+  const coda = [[x, y, presi, []]], visti = new Set([[x, y, presi].join()]);
+  for (const [a, b, p, m] of coda) {
+    if (arrivato(l, a, b, p)) return m;
+    for (let d = 0; d < 4; d++) {
+      const u = a + DX[d], v = b + DY[d]; if (!libero(l, u, v)) continue;
+      const q = carica(l, u, v, p), k = [u, v, q].join(); if (visti.has(k)) continue;
+      visti.add(k); coda.push([u, v, q, [...m, d]]);
+    }
+  }
+  return null;
+}
+function inventa(n) { // dal secondo giro i livelli sono sempre nuovi, via via più lunghi
+  const lungo = 3 + Math.min(3, n / 3 | 0);
+  for (let prove = 0; prove < 3000; prove++) {
+    const col = lungo < 5 ? 3 : 4, celle = Array(col * 3).fill('.'), posti = mescola(celle.keys());
+    const pezzi = ['T', 'S', ...mescola(['#', '~', 'M']).slice(0, 1 + n % 3), ...(n > 2 ? ['A'] : []), ...(n > 7 ? ['A'] : [])];
+    pezzi.forEach((p, i) => { celle[posti[i]] = p; });
+    const l = leggi([0, 1, 2].map(r => celle.slice(r * col, r * col + col).join('')));
+    if (l.minimo === lungo) return l;
+  }
+  return leggi(LIVELLI[n]);
+}
+
+/* ===== Stato ===== */
+const KEY = 'trenino-1';
+let giro = 0, liv = 0;
+try { const s = JSON.parse(localStorage.getItem(KEY)) || {}; giro = Math.max(0, s.giro | 0); liv = Math.max(0, Math.min(LIVELLI.length - 1, s.liv | 0)); } catch (_) { }
+let T = 0, modo = 'pensa', mt = 0, fermo = 0, L = leggi(LIVELLI[0]);
+let coda = [];                    // le frecce scelte; null è un vagone svuotato, da riempire
+let ordine = [], k = 0, ok = true; // mentre corre: vagoni da eseguire, quale, e se la casella è libera
+let x = 0, y = 0, ang = 0, presi = 0, scia = [], vecchia = [], guasto = -1, pieno = 0, tasto = '', premuto = 0, fumo = [];
+
+function salva() { try { localStorage.setItem(KEY, JSON.stringify({ giro, liv })); } catch (_) { } }
+function parti() { [x, y] = L.via; ang = 0; presi = 0; scia = [[x, y]]; }
+function vai(m) { modo = m; mt = 0; fermo = 0; }
+function apri() {
+  L = giro ? inventa(liv) : leggi(LIVELLI[liv]); coda = []; vecchia = []; fumo = []; guasto = -1; parti(); vai('pensa'); misura(); salva();
+  Base.passi(liv, LIVELLI.length);
+  Shell.indietro(giro || liv ? () => { if (modo === 'fine') return; if (liv) liv--; else { giro--; liv = LIVELLI.length - 1; } apri(); } : null, 'Torna al livello di prima');
+}
+function avanti() { liv++; if (liv >= LIVELLI.length) { liv = 0; giro++; } apri(); }
+
+/* ===== Comandi ===== */
+function freccia(d) {
+  if (modo !== 'pensa') return;
+  const buco = coda.indexOf(null);
+  if (buco < 0 && coda.length >= L.max) { pieno = 1; nota(200, .15, 0, 'sine', .2, 160); return; }
+  if (buco < 0) coda.push(d); else coda[buco] = d;
+  guasto = -1; nota(NOTE[d], .16);
+}
+function svuota(i) {
+  if (modo !== 'pensa' || coda[i] == null) return;
+  coda[i] = null; while (coda.length && coda[coda.length - 1] === null) coda.pop();
+  guasto = -1; nota(330, .12, 0, 'sine', .2, 220);
+}
+function parte() {
+  if (modo !== 'pensa') return;
+  ordine = [...coda.keys()].filter(i => coda[i] !== null);
+  if (!ordine.length) { nota(200, .15, 0, 'sine', .2, 160); return; }
+  parti(); vecchia = []; guasto = -1; k = 0; vai('corre'); fischio(); mossa();
+}
+const fischio = () => { for (const a of [0, .16]) { nota(740, .13, a, 'triangle', .12); nota(932, .13, a, 'triangle', .1); } };
+function mossa() {
+  const d = coda[ordine[k]]; ok = libero(L, x + DX[d], y + DY[d]); mt = 0;
+  nota(NOTE[d], .2, .05); for (let i = 0; i < 3; i++) nota(120, .06, i * MOSSA / 3, 'square', .05, 70);
+}
+function dubbio(i) { guasto = i; vecchia = scia; vai('dubbio'); nota(330, .16, .1, 'triangle', .14); nota(440, .26, .3, 'triangle', .14, 560); } // ciuf?
+function suggerimento() { // il prossimo tocco utile, partendo dalle frecce che ci sono già
+  let [u, v] = L.via, p = 0;
+  for (let i = 0; i < coda.length; i++) {
+    const d = coda[i]; if (d === null) return { freccia: strada(L, u, v, p)[0] };
+    if (!libero(L, u + DX[d], v + DY[d])) return { vagone: i };
+    u += DX[d]; v += DY[d]; p = carica(L, u, v, p); if (arrivato(L, u, v, p)) return { via: 1 };
+  }
+  const s = strada(L, u, v, p);
+  return coda.length + s.length > L.max ? { togli: 1 } : { freccia: s[0] };
+}
+
+/* ===== Aggiornamento ===== */
+function passo(dt) {
+  T += dt; mt += dt; fermo += dt; pieno = Math.max(0, pieno - dt * 2.5); premuto = Math.max(0, premuto - dt * 5);
+  for (const f of fumo) { f.l -= dt * 1.1; f.y -= dt * .35; } fumo = fumo.filter(f => f.l > 0);
+  if (modo === 'corre') {
+    const d = coda[ordine[k]]; let g = d * Math.PI / 2 - ang; g = Math.atan2(Math.sin(g), Math.cos(g)); ang += g * Math.min(1, dt * 14);
+    if (Math.random() < dt * 9) { const [a, b] = testa(); fumo.push({ x: a, y: b - .1, l: 1 }); }
+    if (mt < MOSSA) return;
+    if (!ok) return dubbio(ordine[k]);
+    x += DX[d]; y += DY[d]; scia.push([x, y]);
+    const p = carica(L, x, y, presi); if (p !== presi) { presi = p; nota(784, .12); nota(1047, .2, .1); }
+    if (arrivato(L, x, y, presi)) { vai('arrivo'); Base.passi(liv + 1, LIVELLI.length); fischio(); [523, 659, 784, 1047].forEach((f, i) => nota(f, .25, .4 + i * .13)); Base.coriandoli(); return; }
+    if (++k < ordine.length) mossa(); else dubbio(-1);
+  } else if (modo === 'dubbio' && mt > 1.9) { parti(); vai('pensa'); fermo = AIUTO / 3; }
+  else if (modo === 'arrivo' && mt > 2.6) { if (liv === LIVELLI.length - 1) { vai('fine'); Base.fanfara(); Base.fine(avanti); } else avanti(); }
+}
+function testa() { // dov'è la locomotiva, in caselle
+  if (modo !== 'corre') return [x, y];
+  const d = coda[ordine[k]], t = Math.min(1, mt / MOSSA), s = ok ? dolce(t) : Math.sin(t * Math.PI) * .26;
+  return [x + DX[d] * s, y + DY[d] * s];
+}
+function dietro(m) { // un punto della scia, m caselle dietro la locomotiva: [x, y, angolo]
+  const p = [...scia]; if (modo === 'corre' && ok) p.push(testa());
+  for (let i = p.length - 1; i > 0; i--) {
+    const [a, b] = p[i], [u, v] = p[i - 1], l = Math.hypot(a - u, b - v);
+    if (l >= m && l) return [a + (u - a) * m / l, b + (v - b) * m / l, Math.atan2(b - v, a - u)];
+    m -= l;
+  }
+  return [...p[0], ang];
+}
+
+/* ===== Misure: in largo i comandi stanno a destra, in alto stanno sotto ===== */
+let Q = 100, gx = 0, gy = 0, fila = { x: 0, y: 0, u: 60 }, tasti = [], pannello = [0, 0, 0, 0];
+function misura() {
+  const w = Base.w, h = Base.h, su = Base.alto, largo = w > h * .85; let area, b, cx, cy;
+  if (largo) {
+    const p = Math.min(310, w * .4); b = Math.min(p / 3.3, (h - su - 40) / 4.5); cx = w - p / 2 - 8; cy = su + (h - su) / 2 - b * .65;
+    pannello = [w - p - 8, cy - b * 1.75, p, b * 4.85]; fila = { x: 16, w: w - p - 40 };
+    const v = cy + b * 2.35; tasti = [{ n: 'togli', x: cx - b, y: v, w: b * .95, h: b * .95 }, { n: 'via', x: cx + b * .52, y: v, w: b * 1.95, h: b * .95 }];
+  } else {
+    b = Math.min(104, h * .42 / 3.3); cx = 24 + b * 1.6; cy = h - b * 1.65 - 14; const r = (cx + b * 1.6 + w - 12) / 2, l = Math.min(b * 1.9, w - 24 - (cx + b * 1.6));
+    pannello = [12, cy - b * 1.65, w - 24, b * 3.3]; fila = { x: 16, w: w - 32 };
+    tasti = [{ n: 'togli', x: r, y: cy - b * .9, w: b, h: b * .95 }, { n: 'via', x: r, y: cy + b * .55, w: l, h: b * 1.5 }];
+  }
+  for (let d = 0; d < 4; d++) tasti.push({ n: 'f' + d, d, x: cx + DX[d] * b * 1.04, y: cy + DY[d] * b * 1.04, w: b, h: b });
+  fila.u = Math.min(88, fila.w / (L.max + 1.35)); fila.y = (largo ? h : pannello[1]) - fila.u / 2 - 24;
+  area = [16, su + 14, fila.w, fila.y - fila.u / 2 - 26 - su - 14];
+  Q = Math.min(area[2] / L.col, area[3] / L.rig, 190); gx = area[0] + (area[2] - Q * L.col) / 2; gy = area[1] + (area[3] - Q * L.rig) / 2;
+}
+const vagone = i => [fila.x + fila.u * (1.35 + i + .5), fila.y];
+
+/* ===== Disegno ===== */
+const foto = {};
+for (const n in ANIMALI) { const m = new Image(); m.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 100 100">${ANIMALI[n][1]}</svg>`); foto[n] = m; }
+const muso = (c, n, u, v, d) => { if (foto[n].complete) c.drawImage(foto[n], u - d / 2, v - d / 2, d, d); };
+const dove = (c, u, v, s, fai) => { c.save(); c.translate(u, v); c.scale(s, s); fai(); c.restore(); };
+const segno = (c, d, f) => { c.save(); c.rotate(d * Math.PI / 2); forma(c, 'M-29-10H1V-27L33 0 1 27V10H-29Z', f); c.restore(); };
+function albero(c) {
+  ovale(c, 0, 36, 28, 7, '#00000022'); rett(c, -6, 8, 12, 28, 4, '#8f5a3c');
+  tondo(c, -14, 0, 20, '#2f9a4a'); tondo(c, 14, 0, 20, '#2f9a4a'); tondo(c, 0, -17, 23, '#3aae58'); tondo(c, -7, -23, 8, '#6fd07f');
+}
+function laghetto(c) {
+  ovale(c, 0, 3, 43, 34, '#3d9a4a'); ovale(c, 0, 0, 42, 33, '#eadca0'); ovale(c, 0, 1, 36, 27, '#3aa7e8');
+  linea(c, 'M-22-4q6-5 12 0t12 0M-6 10q6-5 12 0t12 0', '#ffffff90', 3.5);
+}
+function mucca(c) { ovale(c, 0, 37, 30, 7, '#00000022'); muso(c, 'mucca', 0, -2 - salto(2) * 3, 82); }
+function stazione(c) {
+  rett(c, -45, 28, 90, 15, 5, '#b9a98a'); rett(c, -32, -14, 64, 44, 4, '#fff3da');
+  forma(c, 'M-42-12L0-44 42-12Z', '#e8432e'); rett(c, -9, 4, 18, 26, 4, '#8a5530');
+  for (const s of [-22, 22]) rett(c, s - 7, 2, 14, 13, 3, '#5cb8f5');
+  tondo(c, 0, -22, 10, '#fff'); linea(c, 'M0-28V-22H5', INK, 2.5);
+}
+function binari(c, p, chiaro) {
+  if (p.length < 2) return; c.save(); c.globalAlpha = chiaro; c.lineJoin = 'round'; c.beginPath();
+  p.forEach(([a, b], i) => c[i ? 'lineTo' : 'moveTo']((a + .5) * Q, (b + .5) * Q)); const s = Q / 100;
+  for (const [f, w, t] of [['#d8c394', 46], ['#8a5a36', 38, 1], ['#6b7288', 27], ['#d8c394', 19], ['#8a5a36', 19, 1]]) { c.setLineDash(t ? [8 * s, 12 * s] : []); c.lineCap = 'butt'; c.strokeStyle = f; c.lineWidth = w * s; c.stroke(); }
+  c.restore();
+}
+function locomotiva(c) { // vista dall'alto, guarda a destra
+  rett(c, -36, -20, 76, 46, 12, '#00000025'); for (const s of [-1, 1]) for (const u of [-24, 0, 20]) rett(c, u - 8, s * 21 - 5, 16, 10, 4, INK);
+  rett(c, -36, -22, 68, 44, 11, '#d9342b'); rett(c, -4, -16, 42, 32, 15, '#ff5a45'); rett(c, -34, -25, 32, 50, 8, '#2f6fd0'); rett(c, -29, -19, 22, 38, 5, '#5c9bf0');
+  tondo(c, 7, 0, 9, INK); tondo(c, 7, 0, 5, '#5a647d');
+  const chiusi = T % 3.4 > 3.28;
+  for (const s of [-1, 1]) { tondo(c, 26, s * 10, 9, chiusi ? '#d9342b' : '#fff'); if (!chiusi) tondo(c, 29, s * 10, 4.5, INK); }
+}
+function vagoncino(c, chi, g) { c.save(); c.rotate(g); rett(c, -23, -21, 46, 42, 9, '#c98a1b'); rett(c, -18, -16, 36, 32, 6, '#ffcf2e'); c.restore(); muso(c, chi, 0, -7 - (modo === 'arrivo' || modo === 'fine' ? salto(9) * 14 : 0), 50); }
+function nuvoletta(c, chi) {
+  tondo(c, 20, -36, 5, '#fff'); tondo(c, 30, -48, 8, '#fff'); ovale(c, 44, -78, 36, 29, '#fff');
+  if (chi) muso(c, chi, 44, -78, 48); else { linea(c, 'M34-87Q35-97 45-97 55-96 54-87 53-80 44-76V-71', INK, 6); tondo(c, 44, -61, 4, INK); }
+}
+function mappa(c) {
+  c.save(); c.translate(gx, gy); rett(c, -10, -4, Q * L.col + 20, Q * L.rig + 22, 24, '#3f8a45'); rett(c, -10, -10, Q * L.col + 20, Q * L.rig + 20, 24, '#fff3da');
+  for (let v = 0; v < L.rig; v++) for (let u = 0; u < L.col; u++) rett(c, u * Q + 3, v * Q + 3, Q - 6, Q - 6, 14, (u + v) % 2 ? '#a5dc7c' : '#b7e58f');
+  const a = testa(); binari(c, vecchia, .4); if (modo !== 'pensa' && modo !== 'dubbio') binari(c, modo === 'corre' && ok ? [...scia, a] : scia, 1);
+  const s = Q / 100, in_ = (u, v, fai) => dove(c, (u + .5) * Q, (v + .5) * Q, s, fai);
+  L.righe.forEach((r, v) => [...r].forEach((p, u) => { const f = { '#': albero, '~': laghetto, M: mucca }[p]; if (f) in_(u, v, () => f(c)); }));
+  const casa = modo === 'arrivo' || modo === 'fine'; // all'arrivo la stazione si sposta un po' in su, così si vede il treno
+  in_(L.meta[0], L.meta[1] - (casa ? .3 * Math.min(1, mt * 3) : 0), () => { if (casa) c.scale(.8, .8); stazione(c); });
+  L.animali.forEach((n, i) => { if (!(presi >> i & 1)) in_(n.x, n.y, () => { ovale(c, 0, 34, 24, 6, '#00000022'); muso(c, n.chi, 0, -2 - salto(4) * 7, 68); }); });
+  let m = 0; const bordo = L.animali.filter((_, i) => presi >> i & 1);
+  for (const n of bordo) { m += m ? .5 : .62; const [u, v, g] = dietro(m); in_(u, v, () => vagoncino(c, n.chi, g)); }
+  in_(...a, () => { c.save(); if (modo === 'pensa') { const e = Math.min(1, .4 + mt * 3); c.scale(e, e); } c.rotate(ang); locomotiva(c); c.restore(); });
+  for (const f of fumo) in_(f.x, f.y, () => tondo(c, 0, 0, 7 + (1 - f.l) * 11, `rgba(255,255,255,${f.l * .8})`));
+  if (modo === 'dubbio') { // vicino ai bordi la nuvoletta si gira, per restare visibile
+    const manca = x === L.meta[0] && y === L.meta[1] && L.animali.find((_, i) => !(presi >> i & 1));
+    in_(x, y, () => { if (gx + (x + 1.4) * Q > gx + Q * L.col && x) c.translate(-88, 0); if (!y) c.translate(0, 24); nuvoletta(c, manca && manca.chi); });
+  }
+  c.restore();
+}
+function treno(c) { // la fila di frecce: si legge dalla locomotiva verso destra
+  const u = fila.u, s = u / 100, trema = pieno && !calmo ? Math.sin(T * 40) * 5 * pieno : 0;
+  c.save(); c.translate(trema, 0); rett(c, fila.x - 6, fila.y + u * .44, fila.w + 12, 7, 3, '#6b7288');
+  for (let q = fila.x; q < fila.x + fila.w; q += 26) rett(c, q, fila.y + u * .44 + 7, 14, 6, 2, '#8a5a36');
+  dove(c, fila.x + u * .66, fila.y, s, () => {
+    rett(c, -36, -52, 18, 34, 4, INK); rett(c, -42, -56, 30, 10, 4, '#d9342b'); rett(c, -54, -22, 84, 50, 16, '#ff5a45'); rett(c, 10, -48, 50, 76, 9, '#2f6fd0'); rett(c, 20, -38, 30, 28, 5, '#dff3ff');
+    tondo(c, -36, -4, 10, '#fff'); tondo(c, -39, -4, 5, INK); linea(c, 'M-46 14Q-38 21-28 14', INK, 4); for (const [a, r] of [[-34, 14], [-2, 14], [34, 17]]) { tondo(c, a, 44 - r, r, INK); tondo(c, a, 44 - r, r * .45, '#ffcf2e'); }
+  });
+  for (let i = 0; i < L.max; i++) {
+    const [a, b] = vagone(i), d = coda[i], acceso = modo === 'corre' && ordine[k] === i, rotto = guasto === i;
+    if (d == null) { if (i <= coda.length) dove(c, a, b, s, () => { c.globalAlpha = .75; c.setLineDash([11, 9]); c.lineWidth = 5; c.strokeStyle = '#fff'; c.beginPath(); c.roundRect(-40, -40, 80, 66, 12); c.stroke(); }); continue; }
+    dove(c, a, b - (acceso ? 8 : 0), s * (acceso ? 1.1 : 1), () => {
+      if (rotto && !calmo) c.rotate(Math.sin(T * 14) * .07);
+      linea(c, 'M-52 22H-40', INK, 6); for (const q of [-22, 22]) { tondo(c, q, 32, 12, INK); tondo(c, q, 32, 5, '#ffcf2e'); }
+      if (acceso || rotto) rett(c, -49, -51, 98, 86, 18, acceso ? '#fff' : '#ffd84d'); rett(c, -42, -44, 84, 72, 12, COLORI[d]); c.translate(0, -8); c.scale(.92, .92); segno(c, d, '#fff');
+    });
+  }
+  c.restore();
+}
+function comandi(c, aiuto) {
+  rett(c, ...pannello, 34, '#2b7a4b'); const attivi = modo === 'pensa';
+  for (const t of tasti) {
+    const giu = tasto === t.n ? premuto * 5 : 0, f = t.n === 'via' ? '#22b455' : t.n === 'togli' ? '#fff' : COLORI[t.d], brilla = aiuto && aiuto.t === t;
+    c.save(); c.globalAlpha = !attivi || (t.n !== 'f' + t.d && !coda.length) ? .5 : 1; c.translate(t.x, t.y + giu); if (brilla && !calmo) { const e = 1 + salto(5) * .07; c.scale(e, e); }
+    if (brilla) rett(c, -t.w / 2 - 7, -t.h / 2 - 7, t.w + 14, t.h + 14, 30, '#ffd84d');
+    rett(c, -t.w / 2, -t.h / 2 + 7 - giu, t.w, t.h - 4, 24, '#00000040'); rett(c, -t.w / 2, -t.h / 2, t.w, t.h - 5, 24, f);
+    const s = Math.min(t.w, t.h) / 100; c.translate(0, -2); c.scale(s, s);
+    if (t.d != null) segno(c, t.d, '#fff'); else if (t.n === 'via') { forma(c, 'M-20-28L30 0-20 28Z', '#fff'); linea(c, 'M-20-28L30 0-20 28Z', '#fff', 8); }
+    else { linea(c, 'M-12-22H32V22H-12L-34 0Z', INK, 7); linea(c, 'M0-9L18 9M18-9L0 9', INK, 7); }
+    c.restore();
+  }
+}
+function indica() { // dove punta la manina, dopo un po' che nessuno tocca
+  if (modo !== 'pensa' || fermo < (giro || liv ? AIUTO : 1.5)) return null;
+  const s = suggerimento(); if (s.vagone != null) { const [a, b] = vagone(s.vagone); return { x: a, y: b }; }
+  const n = s.via ? 'via' : s.togli ? 'togli' : 'f' + s.freccia, t = tasti.find(q => q.n === n); return { t, x: t.x, y: t.y };
+}
+function disegna(c) {
+  const w = Base.w, h = Base.h; c.fillStyle = '#6fbf63'; c.fillRect(0, 0, w, h);
+  for (let i = 0; i < 40; i++) { const u = caso(i) * w, v = caso(i + 40) * h; if (i % 4) linea(c, `M${u - 7} ${v - 10}Q${u - 3} ${v - 4} ${u} ${v}M${u + 7} ${v - 12}Q${u + 3} ${v - 5} ${u} ${v}`, '#00000018', 4); else { for (let q = 0; q < 5; q++) tondo(c, u + Math.cos(q * 1.257) * 7, v + Math.sin(q * 1.257) * 7, 5, '#fff'); tondo(c, u, v, 4.5, '#ffd84d'); } }
+  const aiuto = indica(); mappa(c); treno(c); comandi(c, aiuto);
+  if (aiuto) Base.mano(c, aiuto.x + 10, Math.min(h - 74, aiuto.y + 14 + salto(4) * 12));
+}
+
+/* ===== Tocchi e tastiera ===== */
+function premi(n) { tasto = n; premuto = 1; fermo = 0; if (n === 'via') parte(); else if (n === 'togli') svuota(coda.length - 1); else freccia(+n[1]); }
+Base.avvia({ titolo: 'Trenino Ciuf', passo, disegna, misura });
+Base.canvas.addEventListener('pointerdown', e => {
+  e.preventDefault(); const [a, b] = Base.punto(e), t = tasti.find(q => Math.abs(a - q.x) < q.w / 2 + 3 && Math.abs(b - q.y) < q.h / 2 + 3); fermo = 0;
+  if (t) return premi(t.n);
+  for (let i = 0; i < coda.length; i++) { const [u, v] = vagone(i); if (Math.abs(a - u) < fila.u / 2 && Math.abs(b - v) < fila.u * .65) return svuota(i); }
+});
+addEventListener('keydown', e => {
+  const n = { ArrowRight: 'f0', ArrowDown: 'f1', ArrowLeft: 'f2', ArrowUp: 'f3', Enter: 'via', ' ': 'via', Backspace: 'togli' }[e.key];
+  if (!n || e.repeat || modo === 'fine') return; e.preventDefault(); premi(n);
+});
+apri();
+</script>
+</body>
+</html>

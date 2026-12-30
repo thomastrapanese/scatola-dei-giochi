@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Cucù Animali</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{color-scheme:light;margin:0;display:flex;flex-direction:column;overflow:hidden;background:#2f9e5b;color:#fff;font:700 18px/1.2 "Baloo 2","Arial Rounded MT Bold",system-ui,sans-serif;user-select:none;-webkit-user-select:none}
+[hidden]{display:none!important}
+#bosco{position:fixed;inset:0;width:100%;height:100%;z-index:-1}
+button{font:inherit;color:inherit;border:0;padding:0;cursor:pointer;touch-action:manipulation;background:none}
+button:focus-visible{outline:5px solid #ffd84d;outline-offset:3px}
+header{position:relative;z-index:4;flex:none;display:flex;justify-content:center;padding:12px}
+#livelli{display:flex;gap:8px}
+#livelli button{width:54px;height:52px;border-radius:15px;background:#1f7a43;display:grid;place-items:center}
+#livelli button[aria-pressed=true]{background:#ffd84d;color:#1d4a2e}
+#livelli span{display:grid;gap:3px}#livelli i{width:8px;height:10px;border-radius:2px;background:currentColor}
+#tavolo{flex:1;min-height:0;display:grid;place-content:center;gap:var(--g);padding:0 12px 16px}
+.carta{width:var(--l);height:var(--l);perspective:700px;border-radius:18%}
+.carta div{position:relative;width:100%;height:100%;transform-style:preserve-3d;transition:transform .4s}
+.carta.su div{transform:rotateY(180deg)}
+.carta svg{position:absolute;inset:0;width:100%;height:100%;border-radius:18%;backface-visibility:hidden;-webkit-backface-visibility:hidden;border:calc(var(--l)*.045) solid #fff;box-shadow:0 calc(var(--l)*.04) 0 #15532f;pointer-events:none}
+.carta svg+svg{transform:rotateY(180deg)}
+.carta.ok svg+svg{border-color:#ffd84d}
+.carta.ok{animation:salto .5s}
+.carta.aiuto{animation:trema .5s 3}
+.festa .carta{animation:salto .6s calc(var(--n)*.08s) 4}
+@keyframes salto{40%{transform:translateY(-14%) scale(1.06)}}
+@keyframes trema{25%{transform:rotate(-7deg)}75%{transform:rotate(7deg)}}
+#fine{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:20px;background:#14432a99;z-index:3}
+#fine p{margin:0;font-size:clamp(44px,10vw,96px);font-weight:800;line-height:1;text-shadow:0 6px 0 #14432a}
+#ancora{width:150px;height:112px;border-radius:38px;background:#ff7a3d;box-shadow:0 8px 0 #b84a18;display:grid;place-items:center}
+#ancora svg{width:64px}
+.co{position:fixed;top:-20px;width:14px;height:20px;border-radius:4px;z-index:4;pointer-events:none}
+@media(max-height:520px){header{padding:6px 12px}#tavolo{padding-bottom:10px}}
+@media(prefers-reduced-motion:reduce){.carta div{transition:none}.carta,.festa .carta{animation:none!important}.carta.aiuto{outline:6px solid #ffd84d}}
+</style>
+</head>
+<body>
+<svg id="bosco" viewBox="0 0 100 60" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <rect width="100" height="60" fill="#38ad66"/><path d="M0 30q20-12 45-3t55-6v39H0z" fill="#2f9e5b"/><path d="M0 46q30-10 58-2t42-5v21H0z" fill="#278c4e"/>
+  <g fill="#1f7a43"><path d="M-2 60q0-16 9-22 3 12-3 22zM5 60q3-13 14-15-1 10-9 15zM102 60q0-18-10-24-3 13 4 24zM95 60q-3-12-13-14 0 10 8 14z"/></g>
+  <g fill="#ffd84d"><circle cx="24" cy="55" r="1"/><circle cx="71" cy="57" r="1"/></g><g fill="#fff"><circle cx="33" cy="58" r=".9"/><circle cx="62" cy="54" r=".9"/></g>
+</svg>
+<header>
+  <div id="livelli"></div>
+</header>
+<main id="tavolo"></main>
+<div id="fine" hidden><p id="evviva"></p><button id="ancora" aria-label="Gioca ancora"><svg viewBox="0 0 24 24" fill="#fff" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"><path d="M7 4l13 8-13 8z"/></svg></button></div>
+
+<script src="../../shell/plugin.js"></script>
+<script src="../../shell/animali.js"></script>
+<script>
+/* ===== Cose facili da cambiare ===== */
+const LIVELLI = [3, 4, 6, 8];   // coppie da trovare
+const GUARDA = 1300;            // millisecondi in cui due carte diverse restano scoperte
+const AIUTO = 6000;             // dopo quanto la carta giusta comincia a muoversi
+
+const NOMI = Object.keys(ANIMALI);
+const faccia = n => `<svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="${ANIMALI[n][0]}"/>${ANIMALI[n][1]}</svg>`;
+const DORSO = `<svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="#ff7a3d"/><g fill="#ff9560">${[[14, 14], [86, 14], [14, 86], [86, 86]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="9"/>`).join('')}</g><g fill="#fff1de"><ellipse cx="50" cy="61" rx="17" ry="14"/><ellipse cx="27" cy="47" rx="7" ry="9"/><ellipse cx="41" cy="34" rx="7" ry="10"/><ellipse cx="59" cy="34" rx="7" ry="10"/><ellipse cx="73" cy="47" rx="7" ry="9"/></g></svg>`;
+
+/* ===== Suoni sintetizzati: ogni animale ha il suo motivetto ===== */
+let AC = null, muto = false;
+function nota(f, d = .18, w = 0, tipo = 'triangle', v = .16) {
+  if (muto) return;
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume();
+    const s = AC.currentTime + w, a = AC.createOscillator(), g = AC.createGain(); a.type = tipo; a.frequency.value = f; g.gain.setValueAtTime(.0001, s); g.gain.linearRampToValueAtTime(v, s + .015); g.gain.exponentialRampToValueAtTime(.0008, s + d); a.connect(g); g.connect(AC.destination); a.start(s); a.stop(s + d + .02);
+  } catch (_) { }
+}
+const SCALA = [262, 294, 330, 392, 440, 523, 587, 659, 784];
+const verso = n => { const i = NOMI.indexOf(n); nota(SCALA[i % 9], .16); nota(SCALA[(i * 2 + 3) % 9], .22, .12); };
+const bene = () => [523, 659, 784, 1047].forEach((f, i) => nota(f, .22, .25 + i * .09));
+const vinto = () => [523, 659, 784, 659, 784, 1047, 1319].forEach((f, i) => nota(f, .3, .5 + i * .14));
+
+/* ===== Gioco ===== */
+const $ = id => document.getElementById(id), KEY = 'cucuanimali-1', calmo = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let livello = 0, pilota = '', carte = [], aperte = [], trovate = 0, tCopri = 0, tAiuto = 0, tFine = 0, ultimi = [];
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) { livello = Math.max(0, Math.min(LIVELLI.length - 1, s.livello | 0)); } } catch (_) { }
+const salva = () => { try { localStorage.setItem(KEY, JSON.stringify({ livello })); } catch (_) { } };
+const mescola = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+function nuova() {
+  for (const t of [tCopri, tAiuto, tFine]) clearTimeout(t);
+  $('fine').hidden = true; $('tavolo').className = ''; aperte = []; trovate = 0; const n = LIVELLI[livello];
+  const scelti = [...mescola(NOMI.filter(a => !ultimi.includes(a))), ...mescola([...ultimi])].slice(0, n); ultimi = scelti; // prima gli animali non appena visti
+  $('tavolo').textContent = '';
+  carte = mescola([...scelti, ...scelti]).map((nome, i) => {
+    const b = document.createElement('button'); b.className = 'carta'; b.style.setProperty('--n', i); b.setAttribute('aria-label', 'Carta coperta'); b.innerHTML = `<div>${DORSO}${faccia(nome)}</div>`;
+    const c = { nome, b, ok: false }; b.onclick = () => tocca(c); $('tavolo').append(b); return c;
+  });
+  [...$('livelli').children].forEach((b, i) => b.setAttribute('aria-pressed', i === livello)); misura();
+}
+function gira(c, su) { c.b.classList.toggle('su', su); c.b.setAttribute('aria-label', su ? c.nome : 'Carta coperta'); }
+function copri() { clearTimeout(tCopri); for (const c of aperte) gira(c, false); aperte = []; }
+function tocca(c) {
+  if (c.ok || (aperte.length === 1 && aperte[0] === c)) { if (c.ok) verso(c.nome); return; }
+  if (aperte.length === 2) { const era = aperte.includes(c); copri(); if (era) return; } // chi ha fretta non deve aspettare
+  clearTimeout(tAiuto); carte.forEach(k => k.b.classList.remove('aiuto'));
+  gira(c, true); verso(c.nome); aperte.push(c);
+  if (aperte.length === 1) { tAiuto = setTimeout(() => { const g = carte.find(k => k !== c && k.nome === c.nome); g.b.classList.add('aiuto'); }, AIUTO); return; }
+  const [a, b] = aperte;
+  if (a.nome !== b.nome) { tCopri = setTimeout(copri, GUARDA); return; }
+  a.ok = b.ok = true; aperte = []; bene(); setTimeout(() => { a.b.classList.add('ok'); b.b.classList.add('ok'); }, 380);
+  if (++trovate === LIVELLI[livello]) { vinto(); tFine = setTimeout(festa, 900); }
+}
+function festa() {
+  $('tavolo').className = 'festa'; coriandoli();
+  tFine = setTimeout(() => { $('evviva').textContent = pilota ? `Evviva ${pilota}!` : 'Evviva!'; $('fine').hidden = false; $('ancora').focus({ preventScroll: true }); coriandoli(); }, 2200);
+}
+function coriandoli() {
+  if (calmo) return;
+  for (let i = 0; i < 46; i++) { const d = document.createElement('div'); d.className = 'co'; d.style.left = Math.random() * 100 + 'vw'; d.style.background = ['#ffd84d', '#ff7a3d', '#8fd3f4', '#ffabbd', '#fff'][i % 5]; document.body.append(d); d.animate([{ transform: 'none' }, { transform: `translate(${Math.random() * 160 - 80}px,${innerHeight + 60}px) rotate(${Math.random() * 900}deg)` }], { duration: 1700 + Math.random() * 1500, delay: Math.random() * 500, easing: 'ease-in' }).onfinish = () => d.remove(); }
+}
+function misura() { // sceglie quante colonne servono per avere le carte più grandi possibile
+  const t = $('tavolo'), W = t.clientWidth - 24, H = t.clientHeight - 24, n = carte.length; let m = [0, 1];
+  for (let c = 2; c <= n; c++) { if (n % c) continue; const r = n / c, g = Math.min(W, H) * .03, s = Math.min((W - g * (c - 1)) / c, (H - g * (r - 1)) / r, 230); if (s > m[0]) m = [s, c, g]; }
+  t.style.gridTemplateColumns = `repeat(${m[1]},auto)`; t.style.setProperty('--l', m[0] + 'px'); t.style.setProperty('--g', m[2] + 'px');
+}
+new ResizeObserver(misura).observe($('tavolo'));
+
+/* ===== Pulsanti ===== */
+$('livelli').innerHTML = LIVELLI.map(n => { const c = n < 5 ? n : n / 2; return `<button aria-label="${n} coppie"><span style="grid-template-columns:repeat(${c},auto)">${'<i></i>'.repeat(n)}</span></button>`; }).join('');
+[...$('livelli').children].forEach((b, i) => { b.onclick = () => { livello = i; salva(); nota(660, .1); nuova(); }; });
+$('ancora').onclick = nuova;
+addEventListener('contextmenu', ev => ev.preventDefault());
+if (window.Shell) Shell.collega(d => { pilota = d.pilota; muto = d.muto; });
+nuova();
+</script>
+</body>
+</html>

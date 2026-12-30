@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Aerei Pum Pum</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&display=swap">
+</head>
+<body>
+<script src="../../shell/plugin.js"></script>
+<script src="../../shell/base.js"></script>
+<script src="../../shell/animali.js"></script>
+<script>
+/* ===== Cose facili da cambiare ===== */
+const BERSAGLI = 30;     // quanti colpirne prima che arrivi il capo
+const VITA_CAPO = 24;    // colpi per far tornare il sorriso al capo
+const RAFFICA = .2;      // secondi tra un colpo e l'altro
+const VELOCE = 1;        // velocità dei bersagli: 0.7 più facile, 1.4 più difficile
+const POTERE = 10;       // secondi che dura un regalo
+const MIRA = 140;        // quanto i colpi curvano da soli verso i bersagli (0 = per niente)
+
+const { tondo, ovale, forma, linea, nota, calmo } = Base, INK = '#22304a';
+const caso = i => { const s = Math.sin(i * 127.1 + 9) * 43758.5; return s - Math.floor(s); };
+const tra = (a, b) => a + Math.random() * (b - a), uno = a => a[Math.random() * a.length | 0], lim = (v, a, b) => Math.max(a, Math.min(b, v));
+const rett = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
+const dove = (c, x, y, s, fai) => { c.save(); c.translate(x, y); c.scale(s, s); fai(); c.restore(); };
+const FESTA = ['#ef4444', '#ffcf2e', '#3fb950', '#2f7bea', '#ff7ab0', '#9b5de5'];
+
+/* ===== Aerei, mondi e capi ===== */
+const AEREI = [
+  { chi: 'gatto', col: '#ef4444', scuro: '#b3262d' },
+  { chi: 'panda', col: '#2f9be8', scuro: '#1c68ad' },
+  { chi: 'leone', col: '#3fb950', scuro: '#267a37' },
+  { chi: 'coniglio', col: '#ff7ab0', scuro: '#cf4584' },
+];
+const MONDI = [
+  { cielo: ['#4fbdf2', '#dff6ff'], colli: ['#9bd98a', '#5fbb58'], astro: '#ffe066', capo: 'nuvolone' },
+  { cielo: ['#ff8f70', '#ffe3ae'], colli: ['#d98aa8', '#a8577f'], astro: '#fff0b8', capo: 'dirigibile' },
+  { cielo: ['#17184a', '#5b4aa8'], colli: ['#3d3a86', '#282660'], astro: '#fff6cf', capo: 'disco', notte: true },
+];
+
+/* ===== Stato ===== */
+const KEY = 'aeroplanini-1';
+let scelto = 0, mondo = 0;
+try { const s = JSON.parse(localStorage.getItem(KEY)) || {}; scelto = lim(s.scelto | 0, 0, AEREI.length - 1); mondo = lim(s.mondo | 0, 0, MONDI.length - 1); } catch (_) { }
+let T = 0, modo = 'hangar', mt = 0, strada = 0, fermo = 0, colpiti = 0, attesa = 0, regalo = 0, detto = false;
+let io = { x: 150, y: 300, mx: 150, my: 300, inc: 0, giro: 0, salvo: 0, potere: '', fino: 0, carica: 0 };
+let colpi = [], nemici = [], palle = [], pezzi = [], giuBel = [], capo = null, premuto = false;
+const tasti = new Set();
+
+function salva() { try { localStorage.setItem(KEY, JSON.stringify({ scelto, mondo })); } catch (_) { } }
+function vai(m) { modo = m; mt = 0; }
+function hangar() {
+  colpi = []; nemici = []; palle = []; pezzi = []; giuBel = []; capo = null; premuto = false; document.getElementById('fine').hidden = true;
+  Base.passi(0, 0); Shell.indietro(null); vai('hangar');
+}
+function parti(i) {
+  scelto = i; salva(); colpi = []; nemici = []; palle = []; pezzi = []; giuBel = []; capo = null; colpiti = 0; attesa = .8; regalo = 5; fermo = 0; detto = false; premuto = false;
+  Object.assign(io, { x: -90, y: mezzo(), mx: Base.w * .2, my: mezzo(), giro: 0, salvo: 0, potere: '', carica: 0 });
+  Base.passi(0, 10); Shell.indietro(hangar, 'Torna agli aerei'); vai('vola');
+  for (let j = 0; j < 5; j++) nota(150 + j * 45, .16, j * .1, 'sawtooth', .05);
+}
+const visto = n => n.x < Base.w - 25; // si colpisce solo quello che si vede
+const suolo = () => Base.h - 95, mezzo = () => (Base.alto + suolo()) / 2;
+const alto = () => Base.alto + 50, basso = () => suolo() - 45;
+
+/* ===== Bersagli ===== */
+function nasce() {
+  const n = Math.random(), x = Base.w + 90, y = tra(alto() + 20, basso() - 20), v = VELOCE;
+  if (n < .5) nemici.push({ t: 'pallone', x, y, by: y, r: 44, vita: 1, v: tra(95, 135) * v, col: uno(FESTA), f: tra(0, 6), o: 16 });
+  else if (n < .82) nemici.push({ t: 'aereo', x, y, by: y, r: 48, vita: 1, v: tra(135, 175) * v, f: tra(0, 6), o: 42, spara: tra(1.4, 3) });
+  else nemici.push({ t: 'nuvola', x, y, by: y, r: 58, vita: 3, v: 85 * v, f: tra(0, 6), o: 10 });
+}
+function nasceRegalo() { nemici.push({ t: 'regalo', x: tra(Base.w * .55, Base.w * .9), y: Base.alto - 60, r: 46, vita: 1, v: 35, vy: 62, f: tra(0, 6), p: uno(['triplo', 'grande', 'stelle']) }); }
+function scoppio(x, y, n, col) { for (let i = 0; i < n; i++) { const a = Math.random() * 7, s = tra(70, 280); pezzi.push({ x, y, a: Math.cos(a) * s, b: Math.sin(a) * s - 60, l: 1, c: col || uno(FESTA), r: tra(5, 11), g: tra(-6, 6) }); } }
+function presa(n) { // un bersaglio colpito
+  n.via = 1;
+  if (n.t === 'regalo') { io.potere = n.p; io.fino = POTERE; scoppio(n.x, n.y, 16); [523, 659, 784, 1047].forEach((f, i) => nota(f, .14, i * .07)); return; }
+  nota([392, 440, 494, 523, 587, 659, 698, 784][colpiti % 8], .18); nota(190, .12, 0, 'square', .06, 70);
+  scoppio(n.x, n.y, n.t === 'nuvola' ? 8 : 14, n.t === 'pallone' ? n.col : null);
+  if (n.t === 'aereo') giuBel.push({ t: 'pilota', x: n.x, y: n.y, l: 6 });
+  if (n.t === 'nuvola') giuBel.push({ t: 'nuvola', x: n.x, y: n.y, l: 3 });
+  if (modo !== 'vola') return;
+  colpiti++; Base.passi(Math.floor(colpiti * 10 / BERSAGLI), 10);
+  if (colpiti >= BERSAGLI) arrivaCapo();
+}
+function arrivaCapo() {
+  vai('capo'); for (const n of nemici) if (n.t !== 'regalo') n.fugge = 1;
+  capo = { x: Base.w + 200, y: mezzo(), r: 105, vita: VITA_CAPO, lancia: 3, botta: 0, tipo: MONDI[mondo].capo };
+  regalo = 1.5; [196, 185, 175, 131].forEach((f, i) => nota(f, .32, i * .26, 'sawtooth', .06));
+}
+function spara() {
+  io.carica = RAFFICA; const x = io.x + 72, y = io.y + 8, p = io.potere, tipo = p || 'palla';
+  for (const b of p === 'triplo' ? [-190, 0, 190] : [0]) colpi.push({ x, y, a: 760, b, r: p === 'grande' ? 26 : 12, t: tipo, c: FESTA[colpi.length % 6], l: 0 });
+  nota(p === 'grande' ? 420 : 880, .09, 0, 'square', .035, p === 'grande' ? 140 : 320);
+}
+function ahi() { // colpito: una capriola e si riparte, niente vite da perdere
+  if (io.salvo > 0) return; io.giro = 1; io.salvo = 2.4; io.potere = ''; nota(520, .5, 0, 'triangle', .14, 160); nota(300, .3, .45, 'triangle', .1, 520); scoppio(io.x, io.y, 8, '#fff');
+}
+
+/* ===== Aggiornamento ===== */
+function passo(dt) {
+  T += dt; mt += dt; fermo += dt; strada += dt * (modo === 'hangar' ? 50 : 170);
+  for (const p of pezzi) { p.l -= dt * 1.3; p.x += p.a * dt; p.y += p.b * dt; p.b += 380 * dt; } pezzi = pezzi.filter(p => p.l > 0);
+  if (modo === 'hangar') return;
+  muovi(dt);
+  if (modo === 'vola' && (attesa -= dt) < 0) { if (nemici.length < 6) nasce(); attesa = tra(.7, 1.25) / VELOCE; }
+  if (modo !== 'festa' && (regalo -= dt) < 0) { nasceRegalo(); regalo = tra(12, 16); }
+  for (const n of nemici) {
+    n.f += dt; n.x -= n.v * dt * (n.fugge ? 4 : 1);
+    if (n.vy) n.y += n.vy * dt; else n.y = lim(n.by + Math.sin(n.f * 1.8) * n.o, alto(), basso());
+    if (n.t === 'aereo' && modo === 'vola' && (n.spara -= dt) < 0 && n.x > io.x + 200) { n.spara = 4; palle.push({ x: n.x - 60, y: n.y, a: -210 * VELOCE, b: 0, r: 15 }); nota(260, .1, 0, 'sine', .08, 180); }
+    if (Math.hypot(n.x - io.x, n.y - io.y) < n.r + 38) { if (n.t !== 'regalo') ahi(); presa(n); }
+    if (n.x < -100 || n.y > suolo() + 40) n.via = 1;
+  }
+  if (capo) muoviCapo(dt);
+  for (const p of palle) { p.x += p.a * dt; p.y += p.b * dt; if (Math.hypot(p.x - io.x, p.y - io.y) < p.r + 34) { p.via = 1; ahi(); } if (p.x < -40 || p.y < -40 || p.y > Base.h + 40) p.via = 1; }
+  for (const k of colpi) muoviColpo(k, dt);
+  for (const g of giuBel) { g.l -= dt; g.x -= dt * 50; g.y += dt * (g.t === 'pilota' ? 75 : -45); }
+  colpi = colpi.filter(k => !k.via); nemici = nemici.filter(n => !n.via); palle = palle.filter(p => !p.via); giuBel = giuBel.filter(g => g.l > 0 && g.y < suolo() + 60);
+}
+function muovi(dt) {
+  const t = (...k) => k.some(q => tasti.has(q)), dx = t('ArrowRight', 'd') - t('ArrowLeft', 'a'), dy = t('ArrowDown', 's') - t('ArrowUp', 'w');
+  if (dx || dy) { io.mx = lim(io.x + dx * 90, 80, Base.w * .62); io.my = lim(io.y + dy * 90, alto(), basso()); fermo = 0; }
+  io.mx = lim(io.mx, 80, Base.w * .62); io.my = lim(io.my, alto(), basso());
+  const k = Math.min(1, dt * 7), vy = io.my - io.y; io.x += (io.mx - io.x) * k; io.y += vy * k; io.inc += (lim(vy / 220, -.35, .35) - io.inc) * Math.min(1, dt * 8);
+  io.giro = Math.max(0, io.giro - dt * 1.1); io.salvo = Math.max(0, io.salvo - dt); io.carica -= dt;
+  if (io.potere && (io.fino -= dt) < 0) io.potere = '';
+  if ((premuto || tasti.has(' ')) && io.carica <= 0 && modo !== 'festa') { spara(); fermo = 0; }
+}
+function muoviColpo(k, dt) {
+  k.l += dt; let m = null, best = k.t === 'stelle' ? 900 : 330;
+  for (const n of capo && capo.vita > 0 ? [...nemici, capo] : nemici) { const d = n.x - k.x; if (d > 0 && d < best && visto(n) && (k.t === 'stelle' || Math.abs(n.y - k.y) < 95)) { best = d; m = n; } }
+  if (m) { const s = MIRA * (k.t === 'stelle' ? 6 : 1.6); k.b += lim((m.y - k.y) * 9 - k.b, -s * dt * 5, s * dt * 5); }
+  k.x += k.a * dt; k.y += k.b * dt; if (k.x > Base.w + 40 || k.y < -40 || k.y > Base.h + 40) k.via = 1;
+  for (const p of palle) if (!p.via && Math.hypot(p.x - k.x, p.y - k.y) < p.r + k.r + 8) { p.via = k.via = 1; scoppio(p.x, p.y, 5, '#fff'); nota(700, .08); return; }
+  for (const n of nemici) if (!n.via && visto(n) && Math.hypot(n.x - k.x, n.y - k.y) < n.r + k.r) { k.via = 1; n.vita -= k.t === 'grande' ? 3 : 1; if (n.vita <= 0) presa(n); else { nota(330, .1); scoppio(k.x, k.y, 3, '#fff'); } return; }
+  if (capo && capo.vita > 0 && visto(capo) && Math.hypot(capo.x - k.x, capo.y - k.y) < capo.r + k.r) {
+    k.via = 1; capo.vita -= k.t === 'grande' ? 2 : 1; capo.botta = 1; scoppio(k.x, k.y, 4); nota(260 + (VITA_CAPO - capo.vita) * 25, .12);
+    if (capo.vita <= 0) { vai('festa'); palle = []; for (const n of nemici) n.fugge = 1; scoppio(capo.x, capo.y, 60); Base.fanfara(); Base.coriandoli(); }
+  }
+}
+function muoviCapo(dt) {
+  capo.botta = Math.max(0, capo.botta - dt * 5);
+  const mx = Base.w - Math.min(170, Base.w * .24); capo.x += (mx - capo.x) * Math.min(1, dt * 1.6);
+  if (modo === 'festa') { capo.y += (mezzo() - capo.y) * dt; if (mt > 3.2 && !detto) { detto = true; Base.fine(() => { mondo = (mondo + 1) % MONDI.length; parti(scelto); }); } return; }
+  capo.y += (mezzo() + Math.sin(mt * .9) * Math.min(150, (basso() - alto()) * .3) - capo.y) * Math.min(1, dt * 2);
+  if ((capo.lancia -= dt) < 0) { capo.lancia = tra(1.5, 2.3) / VELOCE; const d = Math.hypot(io.x - capo.x, io.y - capo.y), s = 190 * VELOCE; palle.push({ x: capo.x - 90, y: capo.y + 20, a: (io.x - capo.x) / d * s, b: (io.y - capo.y) / d * s, r: 19 }); nota(200, .16, 0, 'sine', .12, 120); }
+}
+
+/* ===== Disegno ===== */
+const foto = {};
+for (const n in ANIMALI) { const m = new Image(); m.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 100 100">${ANIMALI[n][1]}</svg>`); foto[n] = m; }
+const muso = (c, n, x, y, d) => { if (foto[n].complete) c.drawImage(foto[n], x - d / 2, y - d / 2, d, d); };
+const STELLA = 'M0-20L6-7 20-6 9 3 13 17 0 9-13 17-9 3-20-6-6-7Z';
+function corpo(c, col, scuro) { // guarda a destra, col centro nell'origine
+  forma(c, 'M-72-36Q-60-40-52-32L-30-4-66 4Z', scuro); rett(c, -8, 24, 6, 20, 2, INK); rett(c, 26, 22, 6, 22, 2, INK); tondo(c, -5, 44, 11, INK); tondo(c, 29, 44, 11, INK); tondo(c, -5, 44, 4, '#fff'); tondo(c, 29, 44, 4, '#fff');
+  forma(c, 'M-70-8Q-30-22 18-22 62-22 62 4 62 30 18 30-26 30-70-8Z', col); forma(c, 'M-52 3Q-20 14 60 12 54 30 18 30-22 30-52 3Z', '#ffffff40');
+}
+function elica(c) { tondo(c, 63, 3, 9, '#ffcf2e'); const e = calmo ? .8 : Math.abs(Math.sin(T * 34)); ovale(c, 70, 3, 5, 12 + 30 * e, '#ffffffb0'); tondo(c, 71, 3, 5, INK); }
+function aereo(c, a) {
+  muso(c, a.chi, 4, -36, 62); corpo(c, a.col, a.scuro); linea(c, 'M34-22Q40-34 36-44', '#dff3ff', 6);
+  rett(c, 24, 12, 48, 12, 5, '#5a647d'); rett(c, -34, 4, 62, 16, 8, a.scuro); c.save(); c.translate(-40, -5); c.scale(.55, .55); forma(c, STELLA, '#fff'); c.restore(); elica(c);
+}
+function dispettoso(c) {
+  c.save(); c.scale(-1, 1); tondo(c, 2, -28, 20, '#8fd14f'); rett(c, -18, -40, 40, 13, 6, INK); tondo(c, 12, -33, 8, '#dff3ff'); corpo(c, '#7a5cc9', '#4f3892'); rett(c, -34, 6, 58, 14, 7, '#4f3892');
+  tondo(c, 34, -4, 10, '#fff'); tondo(c, 37, -3, 5, INK); linea(c, 'M22-16L44-9', INK, 5); linea(c, 'M34 16Q42 10 50 14', INK, 4); elica(c); c.restore();
+}
+function viso(c, felice, k = 1) {
+  c.save(); c.scale(k, k);
+  for (const s of [-1, 1]) {
+    if (felice) linea(c, `M${s * 20 - 9}-4Q${s * 20}-15 ${s * 20 + 9}-4`, INK, 5);
+    else { tondo(c, s * 20, -5, 10, '#fff'); tondo(c, s * 20 - 3, -3, 5, INK); linea(c, `M${s * 9}-14L${s * 32}-24`, INK, 5); }
+    tondo(c, s * 35, 10, 7, '#ff8fa890');
+  }
+  if (felice) { ovale(c, 0, 15, 15, 11, '#7a1f3d'); ovale(c, 0, 21, 8, 5, '#ff7a94'); } else linea(c, 'M-13 20Q0 8 13 20', INK, 5);
+  c.restore();
+}
+function nuvola(c, col, k = 1) { c.save(); c.scale(k, k); c.fillStyle = col; c.beginPath(); for (const [x, y, r] of [[-38, 10, 28], [38, 10, 28], [-17, -14, 32], [20, -12, 30], [0, 14, 34]]) { c.moveTo(x + r, y); c.arc(x, y, r, 0, 7); } c.fill(); c.restore(); }
+function pallone(c, col) { linea(c, 'M0 44Q10 60 0 74 -8 86 2 98', '#ffffffc0', 3); forma(c, 'M-8 52L0 40 8 52Z', col); ovale(c, 0, 0, 38, 45, col); ovale(c, -14, -17, 9, 14, '#ffffff80', .5); }
+function telo(c, a, b) { forma(c, 'M-46-40Q-44-86 0-86 44-86 46-40Q34-50 23-40 11-50 0-40-11-50-23-40-34-50-46-40Z', a); forma(c, 'M-23-40Q-22-76 0-86 22-76 23-40 11-50 0-40-11-50-23-40Z', b); linea(c, 'M-44-40L-6-6M44-40L6-6M-22-40L-3-6M22-40L3-6', '#fff', 2.5); }
+function pacco(c, n) {
+  telo(c, '#ff7ab0', '#fff'); c.save(); c.translate(0, 18); rett(c, -31, -27, 62, 56, 10, INK); rett(c, -27, -23, 54, 48, 7, '#ffcf2e');
+  if (n.p === 'triplo') for (const y of [-12, 1, 14]) tondo(c, y === 1 ? 7 : -6, y, 6, '#ef4444'); else if (n.p === 'grande') tondo(c, 0, 1, 17, '#ef4444'); else forma(c, STELLA, '#fff'); c.restore();
+}
+function disegnaCapo(c) {
+  const f = modo === 'festa', b = capo.botta * (calmo ? 0 : 1); c.save(); c.translate(capo.x + b * 3, capo.y + (f && !calmo ? -Math.abs(Math.sin(T * 6)) * 24 : 0));
+  if (capo.tipo === 'nuvolone') { if (f) ['#ef4444', '#ffcf2e', '#3fb950', '#2f7bea'].forEach((col, i) => { c.strokeStyle = col; c.lineWidth = 13; c.beginPath(); c.arc(0, 20, 156 - i * 13, Math.PI, 0); c.stroke(); }); nuvola(c, f ? '#c9d6ea' : '#474f6e', 1.95); nuvola(c, f ? '#fff' : '#69739a', 1.8); viso(c, f, 1.9); }
+  else if (capo.tipo === 'dirigibile') { forma(c, 'M80-20L140-70V70L80 20Z', '#c23b3b'); rett(c, -46, 72, 92, 40, 14, '#7a4a2c'); for (const x of [-26, 0, 26]) tondo(c, x, 91, 9, '#ffe89a'); ovale(c, 0, 0, 130, 84, '#e8a13a'); ovale(c, 0, -26, 104, 40, '#ffffff30'); c.save(); c.translate(-26, 0); viso(c, f, 1.8); c.restore(); }
+  else { ovale(c, 0, -34, 66, 66, '#9fe8f5b0'); tondo(c, 0, -34, 48, '#8fd14f'); linea(c, 'M0-80V-104', '#8fd14f', 6); tondo(c, 0, -108, 9, '#ffcf2e'); c.save(); c.translate(0, -38); viso(c, f, .95); c.restore(); ovale(c, 0, 28, 128, 40, '#6b7288'); ovale(c, 0, 18, 128, 34, '#a9b3cc'); for (let i = -2; i < 3; i++) tondo(c, i * 44, 30 - Math.abs(i) * 5, 10, FESTA[(i + 2 + (T * 4 | 0)) % 6]); }
+  c.restore();
+  if (!f) { const w = 180, y = Math.max(Base.alto + 6, capo.y - 170), k = Math.max(0, 1 - capo.vita / VITA_CAPO); rett(c, capo.x - w / 2 - 4, y - 4, w + 8, 26, 13, '#fff'); rett(c, capo.x - w / 2, y, w, 18, 9, INK); if (k) rett(c, capo.x - w / 2, y, Math.max(18, w * k), 18, 9, '#ffcf2e'); }
+}
+function sfondo(c) {
+  const M = MONDI[mondo], w = Base.w, h = Base.h, g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, M.cielo[0]); g.addColorStop(1, M.cielo[1]); c.fillStyle = g; c.fillRect(0, 0, w, h);
+  if (M.notte) for (let i = 0; i < 50; i++) tondo(c, caso(i) * w, caso(i + 60) * h * .8, 1.5 + caso(i + 9) * 2, '#fff8d0');
+  tondo(c, w * .8, Base.alto + 80, 62, M.astro + '50'); tondo(c, w * .8, Base.alto + 80, 46, M.astro);
+  const giro = w + 260; for (let i = 0; i < 6; i++) { const k = .55 + caso(i + 5) * .5, x = giro - ((strada * k * .5 + caso(i) * giro) % giro) - 130; c.save(); c.globalAlpha = M.notte ? .2 : .75; c.translate(x, Base.alto + 30 + caso(i + 20) * (h - Base.alto) * .6); nuvola(c, '#fff', k); c.restore(); }
+  M.colli.forEach((col, j) => { const v = strada * (.35 + j * .65), b = h - 105 + j * 45; c.fillStyle = col; c.beginPath(); c.moveTo(0, h); for (let x = 0; x <= w + 20; x += 20) c.lineTo(x, b - Math.sin((x + v) / (150 - j * 40)) * 20 - Math.sin((x + v) / 71) * 9); c.lineTo(w + 20, h); c.fill(); });
+}
+function colpo(c, k) {
+  if (k.t === 'stelle') { dove(c, k.x, k.y, .95, () => { c.rotate(k.l * 9); forma(c, STELLA, '#ffcf2e'); }); return; }
+  ovale(c, k.x - k.r, k.y, k.r * 1.6, k.r * .6, k.c + '60'); tondo(c, k.x, k.y, k.r, k.c); tondo(c, k.x - k.r * .3, k.y - k.r * .35, k.r * .3, '#ffffffb0');
+}
+const posto = i => { // i quattro aerei tra cui scegliere: in fila, o due per due se lo schermo è stretto
+  const n = Base.w > (Base.h - Base.alto) * 1.5 ? 4 : 2, r = 4 / n, l = Math.min(Base.w / n - 18, (Base.h - Base.alto) / r - 26, 270);
+  return [Base.w / 2 + (i % n - (n - 1) / 2) * (l + 16), Base.alto + (Base.h - Base.alto) / 2 + ((i / n | 0) - (r - 1) / 2) * (l + 20), l];
+};
+function disegnaHangar(c) {
+  AEREI.forEach((a, i) => { const [x, y, l] = posto(i); rett(c, x - l / 2, y - l / 2 + 8, l, l, 34, '#00000030'); rett(c, x - l / 2, y - l / 2, l, l, 34, i === scelto ? '#ffcf2e' : '#fff'); rett(c, x - l / 2 + 9, y - l / 2 + 9, l - 18, l - 18, 27, '#cdeeff'); dove(c, x, y + 8 + (calmo ? 0 : Math.sin(T * 3 + i) * 6), l / 185, () => aereo(c, a)); });
+  if (mt > 4) { const [x, y, l] = posto(scelto); Base.mano(c, x + 10, y + l * .12 + Math.abs(Math.sin(T * 4)) * 14); }
+}
+function disegna(c) {
+  sfondo(c); if (modo === 'hangar') return disegnaHangar(c);
+  for (const g of giuBel) { c.globalAlpha = Math.min(1, g.l); if (g.t === 'nuvola') dove(c, g.x, g.y, 1, () => { nuvola(c, '#fff'); viso(c, true, .9); }); else dove(c, g.x, g.y, .9, () => { c.rotate(Math.sin(T * 3) * .15); telo(c, '#2f9be8', '#fff'); tondo(c, 0, 8, 22, '#8fd14f'); c.translate(0, 8); viso(c, true, .5); }); c.globalAlpha = 1; }
+  for (const n of nemici) { dove(c, n.x, n.y, 1, () => { if (n.t === 'pallone') pallone(c, n.col); else if (n.t === 'aereo') dispettoso(c); else if (n.t === 'regalo') { c.rotate(Math.sin(n.f * 2) * .1); pacco(c, n); } else { nuvola(c, ['#b9c1da', '#9aa3c4', '#7a84a8'][lim(n.vita, 1, 3) - 1]); viso(c, false, .9); } }); }
+  if (capo) disegnaCapo(c);
+  for (const p of palle) { tondo(c, p.x, p.y, p.r + 4, '#ffffff80'); tondo(c, p.x, p.y, p.r, '#5b4aa8'); tondo(c, p.x - p.r * .3, p.y - p.r * .3, p.r * .3, '#fff'); }
+  for (const k of colpi) colpo(c, k);
+  c.save(); c.translate(io.x, io.y + (calmo ? 0 : Math.sin(T * 4) * 4));
+  if (io.potere) { c.globalAlpha = io.fino < 2.5 && Math.sin(T * 8) > 0 ? .3 : 1; for (let i = 0; i < 6; i++) dove(c, Math.cos(T * 2 + i * 1.047) * 92, Math.sin(T * 2 + i * 1.047) * 66 - 4, .5, () => forma(c, STELLA, '#ffe066')); c.globalAlpha = 1; }
+  c.rotate(io.inc - (calmo ? 0 : io.giro * io.giro * Math.PI * 2)); if (io.salvo > 0 && io.giro <= 0) c.globalAlpha = .65; aereo(c, AEREI[scelto]); c.restore();
+  for (const p of pezzi) { c.save(); c.globalAlpha = Math.min(1, p.l * 2); c.translate(p.x, p.y); c.rotate(p.l * p.g); c.fillStyle = p.c; c.fillRect(-p.r, -p.r * .6, p.r * 2, p.r * 1.2); c.restore(); }
+  if (modo !== 'festa' && fermo > (colpiti ? 5 : 1.5)) Base.mano(c, io.x + 6, io.y + 22 + Math.sin(T * 2.5) * 36);
+}
+
+/* ===== Tocchi e tastiera: il dito guida l'aereo e spara; col mouse si guida anche senza premere ===== */
+Base.avvia({ titolo: 'Aerei Pum Pum', passo, disegna });
+function guida(e) { const [x, y] = Base.punto(e); io.mx = x + (e.pointerType === 'mouse' ? 0 : 60); io.my = y - (e.pointerType === 'mouse' ? 0 : 25); }
+let dito = null;
+Base.canvas.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (modo === 'hangar') { const [x, y] = Base.punto(e), i = AEREI.findIndex((_, j) => { const [a, b, l] = posto(j); return Math.abs(x - a) < l / 2 && Math.abs(y - b) < l / 2; }); if (i >= 0) parti(i); return; }
+  dito = e.pointerId; premuto = true; fermo = 0; guida(e);
+});
+Base.canvas.addEventListener('pointermove', e => { if (modo !== 'hangar' && (e.pointerType === 'mouse' || (premuto && e.pointerId === dito))) guida(e); });
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (e.pointerId === dito) premuto = false; });
+addEventListener('keydown', e => {
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (!/^(Arrow|Enter$| $|[wasd]$)/.test(k) || detto) return; e.preventDefault();
+  if (modo !== 'hangar') { tasti.add(k); return; }
+  if (e.repeat) return; if (k === ' ' || k === 'Enter') return parti(scelto);
+  scelto = (scelto + (k === 'ArrowLeft' || k === 'ArrowUp' ? 3 : 1)) % 4; mt = 0; nota(523, .1);
+});
+addEventListener('keyup', e => tasti.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key)); addEventListener('blur', () => { tasti.clear(); premuto = false; });
+</script>
+</body>
+</html>

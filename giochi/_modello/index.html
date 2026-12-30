@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Il mio gioco</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{margin:0;height:100vh;overflow:hidden;background:#8a3fe0;color:#fff;font:700 28px system-ui,sans-serif;touch-action:manipulation;user-select:none}
+#punti{position:fixed;top:20px;width:100%;text-align:center}
+#palla{position:absolute;width:120px;height:120px;border:0;border-radius:50%;background:#ffd21f;cursor:pointer}
+</style>
+</head>
+<body>
+<div id="punti">0</div>
+<button id="palla" aria-label="Tocca la palla"></button>
+<script src="../../shell/plugin.js"></script>
+<script>
+let punti = 0;
+const palla = document.getElementById('palla');
+function sposta() { palla.style.left = Math.random() * (innerWidth - 120) + 'px'; palla.style.top = 80 + Math.random() * (innerHeight - 200) + 'px'; }
+palla.onclick = () => { document.getElementById('punti').textContent = ++punti; sposta(); };
+sposta();
+// Titolo, nome, suoni, schermo intero e uscita sono già nella barra del menu.
+// Se il gioco ha suoni o usa il nome, li riceve da qui, anche quando cambiano:
+let nome = '', muto = false;
+Shell.collega(d => { nome = d.pilota; muto = d.muto; });
+</script>
+</body>
+</html>

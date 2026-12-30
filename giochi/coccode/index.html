@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Coccodè</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&display=swap">
+</head>
+<body>
+<script src="../../shell/plugin.js"></script>
+<script src="../../shell/base.js"></script>
+<script>
+/* La chioccia Pina attraversa la strada per raccogliere i pulcini. Un tocco = un salto avanti.
+   Se c'è Pina davanti, le auto frenano; se salta addosso a un'auto torna sul prato, senza perdere niente. */
+
+/* ===== Cose facili da cambiare ===== */
+const STRADE = [1, 1, 2, 'treno', 2, 3]; // corsie da attraversare prima di ogni pulcino ('treno' = binario)
+const LENTA = 85, VELOCE = 130;          // velocità delle auto
+const SPAZIO = 400;                      // distanza tra un'auto e l'altra
+const SALTO = .28;                       // durata di un salto, in secondi
+const AIUTO = 4;                         // secondi prima che torni la manina
+const TEMI = [['#8fd06a', '#83c55e', '#3f9e4d'], ['#e9c46a', '#e0b957', '#d9713c'], ['#eaf4fb', '#dcebf5', '#6fb0a0']]; // prato, autunno, neve
+
+const { tondo, ovale, forma, linea, nota } = Base, INK = '#22304a', R = 96, mosso = Base.calmo ? 0 : 1;
+const lim = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), dolce = t => t * t * (3 - 2 * t), tra = (a, b) => a + Math.random() * (b - a), uno = a => a[Math.random() * a.length | 0];
+const caso = i => { const s = Math.sin(i * 127.1 + 9) * 43758.5; return s - Math.floor(s); };
+const rett = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
+const CARR = ['#ef4d4d', '#3b82e6', '#ffb52e', '#9b5de5', '#22a39a', '#ff7ab0'];
+
+/* ===== Stato ===== */
+let T = 0, modo = 'gioco', mt = 0, fermo = 0, giro = 0, file = [], riga = 0, da = 0, sp = 1, presi = 0, cam = 0, prato = 0, piume = [], prima = true, finito = false, ultimo = 0;
+const vai = m => { modo = m; mt = 0; }, cx = () => Base.w / 2;
+function corsia(k) {
+  const dir = k % 2 ? 1 : -1, v = tra(LENTA, VELOCE) * (1 + Math.min(giro, 3) * .08), auto = [], n = Math.ceil((Base.w + 900) / SPAZIO), o = tra(0, SPAZIO);
+  for (let i = 0; i < n; i++) { const tipo = uno(['auto', 'auto', 'auto', 'furgone', 'bus']); auto.push({ x: dir > 0 ? Base.w + 200 - o - i * SPAZIO : o - 200 + i * SPAZIO, l: { auto: 124, furgone: 150, bus: 200 }[tipo], tipo, c: uno(CARR), v }); }
+  return { t: 'strada', dir, v, auto };
+}
+function daCapo() {
+  file = [{ t: 'prato' }]; let k = Math.random() * 2 | 0;
+  STRADE.forEach((s, i) => { if (s === 'treno') file.push({ t: 'treno', fase: 'libero', m: 2, dir: k++ % 2 ? 1 : -1 }); else for (let j = 0; j < s; j++) file.push({ ...corsia(k++), sopra: j < s - 1 }); file.push({ t: 'prato', pulcino: i + 1 }); });
+  file.push({ t: 'casa' }); riga = da = prato = cam = presi = fermo = 0; sp = 1; piume = []; finito = false; Base.passi(0, STRADE.length); vai('gioco');
+}
+function libera(r) { // si può saltare nella fila r?
+  const f = file[r]; if (!f || f.t === 'prato' || f.t === 'casa') return true; if (f.t === 'treno') return f.fase === 'libero' && f.m > .5;
+  return !f.auto.some(a => { const d = (cx() - a.x) * f.dir; return d > -(a.l / 2 + 40) && d < a.l / 2 + 60 + a.v * .5; });
+}
+function salta() { if (modo !== 'gioco' || sp < 1 || riga >= file.length - 1) return; da = riga++; sp = 0; fermo = 0; prima = false; nota(480, .08, 0, 'square', .045, 760); }
+function bum() { ultimo = riga; vai('bum'); nota(330, .16, 0, 'square', .07); nota(262, .26, .17, 'square', .07); for (let i = 0; i < 14; i++) piume.push({ x: 0, y: -30, r: riga, a: tra(-150, 150), b: tra(-190, -40), g: tra(0, 6), l: 1 }); }
+function passo(dt) {
+  T += dt; mt += dt; fermo += dt; for (const p of piume) { p.x += p.a * dt; p.y += p.b * dt; p.b += 190 * dt; p.a *= 1 - dt; p.g += dt * 3; p.l -= dt * .8; } piume = piume.filter(p => p.l > 0);
+  const quasi = sp >= .4, giocando = modo === 'gioco'; if (sp < 1) { sp = Math.min(1, sp + dt / SALTO); if (sp === 1) arrivata(); }
+  file.forEach((f, r) => {
+    const qui = giocando && r === riga;
+    if (f.t === 'strada') for (const a of f.auto) {
+      const muso = (cx() - a.x) * f.dir - a.l / 2 - 30; let vuole = qui && muso > -12 && muso < 120 ? 0 : f.v;
+      for (const b of f.auto) if (b !== a) { const d = (b.x - a.x) * f.dir; if (d > 0 && d - (a.l + b.l) / 2 < 60) vuole = Math.min(vuole, b.v); }
+      if (!vuole && a.v > 60 && fermo > .1) nota(392, .12, 0, 'square', .03); a.v = vuole < a.v ? Math.max(vuole, a.v - 700 * dt) : Math.min(vuole, a.v + 160 * dt); a.x += a.v * f.dir * dt;
+      if (f.dir > 0 ? a.x - a.l / 2 > Base.w + 60 : a.x + a.l / 2 < -60) { const xs = f.auto.filter(b => b !== a).map(b => b.x); a.x = f.dir > 0 ? Math.min(-a.l / 2 - 40, Math.min(...xs) - SPAZIO) : Math.max(Base.w + a.l / 2 + 40, Math.max(...xs) + SPAZIO); a.c = uno(CARR); }
+      if (qui && modo === 'gioco' && quasi && Math.abs(a.x - cx()) < a.l / 2 + 22) bum();
+    }
+    if (f.t === 'treno') {
+      const vicino = Math.abs(r - riga) < 4; f.m -= dt;
+      if (f.fase === 'libero' && f.m <= 0) { f.fase = 'avviso'; f.m = 2; f.d = 0; }
+      if (f.fase === 'avviso') { if (vicino && f.m > 0 && Math.floor(f.m * 3) !== f.d) { f.d = Math.floor(f.m * 3); nota(f.d % 2 ? 880 : 740, .1, 0, 'triangle', .07); } if (f.m <= 0) { if (qui) f.m = .1; else { f.fase = 'passa'; f.m = f.tot = (Base.w + 900) / 620; if (vicino) nota(587, .5, 0, 'triangle', .1); } } } // il treno aspetta che Pina sia passata
+      if (f.fase === 'passa') { f.x = (1 - f.m / f.tot) * (Base.w + 900) - 450; if (f.dir < 0) f.x = Base.w - f.x; if (f.m <= 0) { f.fase = 'libero'; f.m = 5; } if (qui && modo === 'gioco' && quasi && Math.abs(f.x - cx()) < 330) bum(); }
+    }
+  });
+  if (modo === 'bum' && mt > .85) { riga = da = prato; sp = 1; fermo = 0; vai('gioco'); }
+  if (modo === 'festa') { if (mt > 3 && !finito) { finito = true; giro++; Base.fine(daCapo); } }
+  const meta = modo === 'bum' ? prato : da + (riga - da) * dolce(sp); cam += (meta - cam) * Math.min(1, dt * 6);
+}
+function arrivata() {
+  const f = file[riga]; if (modo !== 'gioco') return; if (f.t === 'prato') prato = riga;
+  if (f.pulcino && !f.preso) { f.preso = T; presi++; Base.passi(presi, STRADE.length); [659, 784, 1047].forEach((q, i) => nota(q * (1 + presi * .03), .13, i * .08)); }
+  if (f.t === 'casa') { vai('festa'); Base.fanfara(); }
+}
+
+/* ===== Disegni ===== */
+function pulcino(c, x, y, k = 1, salto = 0) { c.save(); c.translate(x, y - salto); c.scale(k, k); linea(c, 'M-6-3V3M6-3V3', '#f08a24', 4); ovale(c, 0, -19, 20, 19, '#ffd93b'); ovale(c, 0, -13, 12, 11, '#fff0a0'); for (const s of [-1, 1]) { ovale(c, s * 19, -17, 5, 9, '#f5bf1c', s * -.4); tondo(c, s * 7, -24, 3.4, INK); } forma(c, 'M-5-19H5L0-12Z', '#f08a24'); linea(c, 'M0-37Q-2-44 4-46', '#f5bf1c', 3); c.restore(); }
+function pina(c, x, y, o = {}) { // origine tra le zampe, alta circa 84
+  const ali = o.ali || 0; c.save(); c.translate(x, y); if (o.gira) { c.translate(0, -40); c.rotate(o.gira); c.translate(0, 40); }
+  linea(c, 'M-12-12V0M-12 0L-20 4M-12 0L-5 4M12-12V0M12 0L5 4M12 0L20 4', '#f08a24', 5); for (const s of [-1, 1]) { c.save(); c.translate(s * 32, -42); c.rotate(-s * (.25 + ali * 1.5)); ovale(c, 0, 12, 12, 23, '#e2dbe9'); c.restore(); }
+  ovale(c, 0, -36, 37, 32, '#fff'); ovale(c, 0, -28, 24, 19, '#f3eef7'); forma(c, 'M-15-78Q-20-98-8-94-2-106 5-95 17-100 15-78Z', '#ef4040'); ovale(c, 0, -62, 25, 24, '#fff');
+  const chiusi = T % 3.4 < .12; for (const s of [-1, 1]) { if (o.stordita) linea(c, `M${s * 11 - 5}-71l10 9m0-9l-10 9`, INK, 3); else if (chiusi) linea(c, `M${s * 11 - 5}-66h10`, INK, 3); else { tondo(c, s * 11, -67, 6, INK); tondo(c, s * 11 + 2, -69, 2, '#fff'); } ovale(c, s * 18, -57, 5, 3.5, '#ffb3c4'); }
+  forma(c, 'M-9-61H9L0-49Z', '#ffa62b'); ovale(c, 0, -46, 5, 7, '#ef4040'); c.restore();
+  for (let i = 0; i < (o.pulcini || 0); i++) pulcino(c, x + Math.sin(T * 3 + i * .7) * i * 1.3 * mosso + (o.gira || 0) * 9 * i, y - 90 - i * 31, .85, ali * i * 3);
+}
+function auto(c, a, y, dir) { // y = terra
+  c.save(); c.translate(a.x, y); c.scale(dir, 1); const m = a.l / 2; ovale(c, 0, 0, m, 8, '#00000030');
+  if (a.tipo === 'bus') { rett(c, -m, -82, a.l, 70, 16, a.c); for (let i = 0; i < 4; i++) rett(c, -m + 12 + i * 45, -70, 36, 27, 6, '#d3f1ff'); rett(c, -m, -34, a.l, 7, 0, '#ffffff70'); }
+  else if (a.tipo === 'furgone') { rett(c, -m, -80, a.l * .64, 68, 10, '#fff'); rett(c, -m + 10, -68, a.l * .64 - 20, 34, 6, a.c); rett(c, m - 58, -62, 58, 50, 14, a.c); rett(c, m - 42, -54, 32, 22, 6, '#d3f1ff'); }
+  else { rett(c, -m * .62, -70, m * 1.2, 46, 20, a.c); rett(c, -m * .5, -62, m * .46, 24, 7, '#d3f1ff'); rett(c, m * .04, -62, m * .42, 24, 7, '#d3f1ff'); rett(c, -m, -44, a.l, 34, 15, a.c); rett(c, -m + 6, -40, a.l - 12, 7, 3, '#ffffff50'); }
+  tondo(c, m - 7, -28, 7, '#fff3b0'); rett(c, -m, -32, 7, 11, 3, '#c92b2b'); for (const s of [-1, 1]) { tondo(c, s * m * .58, -10, 15, '#2b2f42'); tondo(c, s * m * .58, -10, 7, '#cfd6e2'); } if (a.v < 20) linea(c, `M${m + 10}-42l12-7M${m + 12}-28h14M${m + 10}-14l12 7`, '#fff', 4); c.restore();
+}
+function treno(c, f, y) { c.save(); c.translate(f.x, y); c.scale(f.dir, 1); ovale(c, 0, 2, 320, 9, '#00000030'); [[-205, '#3b82e6'], [-20, '#ffb52e']].forEach(([x, q]) => { rett(c, x - 86, -82, 172, 70, 14, q); for (let i = 0; i < 3; i++) rett(c, x - 72 + i * 50, -70, 40, 28, 6, '#e6f7ff'); for (const s of [-1, 1]) { tondo(c, x + s * 48, -9, 14, '#2b2f42'); tondo(c, x + s * 48, -9, 6, '#cfd6e2'); } }); rett(c, 78, -94, 78, 82, 12, '#d93b3b'); rett(c, 90, -82, 48, 32, 7, '#e6f7ff'); rett(c, 140, -66, 150, 54, 22, '#ef4d4d'); rett(c, 238, -96, 24, 34, 5, '#2b2f42'); tondo(c, 282, -42, 9, '#fff3b0'); for (const x of [110, 180, 250]) { tondo(c, x, -10, 16, '#2b2f42'); tondo(c, x, -10, 7, '#cfd6e2'); } for (let i = 0; i < 3; i++) { const u = (T * 1.2 + i / 3) % 1; tondo(c, 250 - u * 70, -106 - u * 46, 8 + u * 14, `rgba(255,255,255,${.8 - u * .8})`); } c.restore(); }
+function semaforo(c, x, y, rosso) { rett(c, x - 4, y - 74, 8, 76, 3, '#6b7088'); rett(c, x - 30, y - 94, 60, 34, 14, INK); const l = Math.sin(T * 12) > 0; tondo(c, x - 14, y - 77, 10, rosso && l ? '#ff4d4d' : '#6b3340'); tondo(c, x + 14, y - 77, 10, rosso && !l ? '#ff4d4d' : '#6b3340'); }
+function albero(c, x, y, k, col, neve) { ovale(c, x, y, 30 * k, 7, '#00000022'); rett(c, x - 6 * k, y - 36 * k, 12 * k, 38 * k, 4, '#8f5a3c'); tondo(c, x, y - 58 * k, 33 * k, col); tondo(c, x - 10 * k, y - 68 * k, 13 * k, neve ? '#fff' : '#ffffff35'); }
+function casetta(c, x, y) { ovale(c, x, y, 120, 12, '#00000025'); rett(c, x - 96, y - 112, 192, 114, 10, '#c9774a'); for (let i = 1; i < 5; i++) { c.fillStyle = '#b5663b'; c.fillRect(x - 96, y - 112 + i * 23, 192, 4); } c.save(); c.translate(x, y); forma(c, 'M-122-104L0-186 122-104Q124-92 110-92H-110Q-124-92-122-104Z', '#e8453f'); c.restore(); rett(c, x - 38, y - 78, 76, 80, 38, '#5b2f1c'); c.save(); c.translate(x, y - 122); c.scale(.42, .42); forma(c, 'M0 40C-60 0-42-40-18-36Q-4-33 0-18Q4-33 18-36C42-40 60 0 0 40Z', '#ffe3a0'); c.restore(); }
+function segnale(c, x, y, ok) { const b = 1 + Math.sin(T * 6) * .06 * mosso; c.save(); c.translate(x, y); c.scale(b, b); tondo(c, 0, 4, 37, '#00000035'); tondo(c, 0, 0, 37, '#fff'); tondo(c, 0, 0, 31, ok ? '#35b34a' : '#e8453f'); if (ok) linea(c, 'M0 16V-14M-14-1L0-15 14-1', '#fff', 8); else rett(c, -18, -6, 36, 12, 4, '#fff'); c.restore(); }
+function disegna(c) {
+  const w = Base.w, h = Base.h, tema = TEMI[giro % 3], y0 = Base.alto + (h - Base.alto) * .74, Y = r => y0 - (r - cam) * R, su = Math.ceil(cam + (y0 / R)) + 2, giu = Math.floor(cam - (h - y0) / R) - 1, x = cx();
+  for (let r = su; r >= giu; r--) { // il terreno: Y(r) è dove appoggiano le zampe
+    const f = file[r], y = Y(r) - R + 22, t = f ? f.t : 'prato';
+    if (t === 'strada') { c.fillStyle = '#5d6379'; c.fillRect(0, y, w, R + 1); if (file[r + 1].t !== 'strada') { c.fillStyle = '#cfd3df'; c.fillRect(0, y, w, 7); } if (file[r - 1].t !== 'strada') { c.fillStyle = '#cfd3df'; c.fillRect(0, y + R - 7, w, 7); } if (f.sopra) for (let i = 0; i < w / 90 + 1; i++) rett(c, i * 90 + 18, y - 4, 48, 7, 3, '#fff'); }
+    else if (t === 'treno') { c.fillStyle = '#c9ab84'; c.fillRect(0, y, w, R + 1); for (let i = 0; i < w / 48 + 1; i++) rett(c, i * 48 + 8, y + 22, 20, 60, 4, '#8a5f3c'); for (const q of [34, 66]) { c.fillStyle = '#7d8499'; c.fillRect(0, y + q, w, 7); } }
+    else { c.fillStyle = tema[(r + 100) % 2]; c.fillRect(0, y, w, R + 1); for (let i = 0; i < 7; i++) { const q = caso(r * 11 + i) * w, z = y + 14 + caso(r * 7 + i) * (R - 26); if (Math.abs(q - x) > 60) for (let k = 0; k < 5; k++) tondo(c, q + Math.cos(k * 1.257) * 5, z + Math.sin(k * 1.257) * 4, 3.6, i % 2 ? '#fff' : '#ffd1e0'); } }
+  }
+  const salto = Math.sin(sp * Math.PI) * 34, via = modo === 'bum' ? dolce(lim(mt / .8)) : 0, pr = modo === 'bum' ? ultimo + (prato - ultimo) * via : da + (riga - da) * dolce(sp), py = Y(pr) - (modo === 'bum' ? Math.sin(via * Math.PI) * 90 : salto), davanti = Math.floor(pr + .001), ok = modo === 'gioco' && sp === 1 && riga < file.length - 1, verde = ok && libera(riga + 1);
+  for (let r = su; r >= giu; r--) { // chi sta in piedi, dal più lontano al più vicino
+    const f = file[r], y = Y(r), t = f ? f.t : 'prato';
+    if (t === 'prato' || t === 'casa') for (let i = 0; i < Math.ceil(w / 230); i++) { const q = (i + .15 + caso(r * 5 + i) * .7) * 230; if (Math.abs(q - x) > (t === 'casa' || r > file.length - 1 ? 190 : 120) && caso(r * 3 + i) > .35) albero(c, q, y - 14, .75 + caso(r + i * 9) * .35, tema[2], giro % 3 === 2); }
+    if (t === 'casa') casetta(c, x, y - 34);
+    if (t === 'strada') for (const a of f.auto) auto(c, a, y - 6, f.dir);
+    if (t === 'treno') { const rosso = f.fase !== 'libero'; semaforo(c, x - 105, y - 44, rosso); if (f.fase === 'passa') treno(c, f, y - 6); }
+    if (f && f.pulcino && !f.preso) pulcino(c, x, y, 1.25, Math.abs(Math.sin(T * 5)) * 10 * mosso);
+    if (r === davanti && modo !== 'festa') { if (modo !== 'bum') ovale(c, x, Y(pr) + 2, 34 - salto * .3, 7, '#00000028'); pina(c, x, py, { ali: modo === 'bum' ? 1 : Math.sin(sp * Math.PI), pulcini: presi, gira: modo === 'bum' ? Math.sin(mt * 14) * .3 * mosso : 0, stordita: modo === 'bum' }); }
+  }
+  if (modo === 'festa') { const y = Y(file.length - 1); pina(c, x, y + 6 - Math.abs(Math.sin(T * 6)) * 14 * mosso, { ali: .6 + Math.sin(T * 14) * .4 }); for (let i = 0; i < presi; i++) { const k = dolce(lim(mt * 1.6 - i * .22)), lato = i % 2 ? 1 : -1, q = lato * (72 + (i >> 1) * 52); pulcino(c, x + q * k, y - 90 - i * 31 + (110 + i * 31) * k, 1.1, k === 1 ? Math.abs(Math.sin(T * 7 + i)) * 20 * mosso : Math.sin(k * Math.PI) * 40); } }
+  for (const p of piume) { c.save(); c.globalAlpha = lim(p.l * 2); c.translate(x + p.x, Y(p.r) + p.y); c.rotate(p.g); ovale(c, 0, 0, 11, 5, '#fff'); c.restore(); }
+  if (ok) segnale(c, x - 88, py - 46, verde); // di fianco a Pina e sopra a tutto: i pulcini in testa non lo coprono
+  if (verde && (prima || fermo > AIUTO)) Base.mano(c, x + 52, py - 6 + Math.abs(Math.sin(T * 4)) * 14);
+}
+
+/* ===== Comandi ===== */
+Base.avvia({ titolo: 'Coccodè', passo, disegna });
+Base.canvas.addEventListener('pointerdown', e => { e.preventDefault(); salta(); });
+addEventListener('keydown', e => { if (e.target.tagName === 'BUTTON' || e.ctrlKey || e.metaKey) return; if (e.key === ' ' || /^(Arrow|Enter)/.test(e.key)) { e.preventDefault(); if (!e.repeat && /^( |ArrowUp|Enter)$/.test(e.key)) salta(); } });
+daCapo();
+</script>
+</body>
+</html>

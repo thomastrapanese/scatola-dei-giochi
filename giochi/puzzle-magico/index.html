@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Puzzle Magico</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&display=swap">
+</head>
+<body>
+<div id="scelta"><div id="livelli"></div><div id="figure"></div></div>
+<script src="../../shell/plugin.js"></script>
+<script src="../../shell/base.js"></script>
+<script src="../../shell/animali.js"></script>
+<style>
+#scelta{position:fixed;inset:0;z-index:2;overflow:auto;background:#f3dcf0;display:flex;flex-direction:column;align-items:center;gap:16px;padding:14px}
+#scelta::before,#scelta::after{content:"";margin:auto}
+#livelli{display:flex;gap:10px}
+#livelli button{width:64px;height:58px;border-radius:18px;background:#fff;color:#b8479f;display:grid;place-items:center;box-shadow:0 4px 0 #0002}
+#livelli button[aria-pressed=true]{background:#b8479f;color:#fff}
+#livelli span{display:grid;gap:3px}#livelli i{width:10px;height:10px;border-radius:3px;background:currentColor}
+#figure{display:grid;gap:14px;grid-template-columns:repeat(3,min(29vw,(100vh - 140px)*.62))}
+#figure button{position:relative;background:#fff;border-radius:22px;padding:7px;box-shadow:0 7px 0 #b8479f55;transition:transform .15s}
+#figure button:active{transform:scale(.96)}
+#figure canvas{position:static;width:100%;height:auto;border-radius:16px;touch-action:manipulation}
+#figure svg{position:absolute;right:-5px;top:-7px;width:46px;color:#d98a00}
+@media(orientation:portrait){#figure{grid-template-columns:repeat(2,min(44vw,(100vh - 160px)*.4))}}
+@media(prefers-reduced-motion:reduce){#figure button{transition:none}}
+</style>
+<script>
+/* Si trascinano i pezzi al loro posto. Quando il disegno è intero prende vita. */
+
+/* ===== Cose facili da cambiare ===== */
+const LIVELLI = [[2, 2], [3, 2], [3, 3], [4, 3]]; // colonne e righe
+const PRESA = .5;    // quanto si può sbagliare mira (1 = un pezzo intero)
+const AIUTO = 6;     // secondi prima che la manina faccia vedere un pezzo
+
+const { tondo, ovale, forma, linea, nota } = Base, $ = id => document.getElementById(id), INK = '#22304a', TAU = Math.PI * 2, L = 800, A = 600;
+const lim = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), dolce = t => t * t * (3 - 2 * t), sin = Math.sin;
+const rnd = i => { const s = Math.sin(i * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
+const rr = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
+const cielo = (c, ...tinte) => { const g = c.createLinearGradient(0, 0, 0, A); tinte.forEach((t, i) => g.addColorStop(i / (tinte.length - 1), t)); c.fillStyle = g; c.fillRect(0, 0, L, A); };
+
+/* ===== Le scene: 800x600, ferme con t = 0 e animate quando t cresce ===== */
+const FOTO = {};
+const pronte = Promise.all(Object.entries(ANIMALI).map(([n, [, d]]) => new Promise(ok => { const m = new Image(); m.onload = m.onerror = ok; m.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 100 100">${d}</svg>`); FOTO[n] = m; })));
+function bestia(c, n, x, y, s, a = 0) { c.save(); c.translate(x, y); c.rotate(a); c.drawImage(FOTO[n], -s / 2, -s / 2, s, s); c.restore(); }
+function nuvola(c, x, y, k, f = '#fff') { ovale(c, x, y, 58 * k, 20 * k, f); tondo(c, x - 22 * k, y - 12 * k, 22 * k, f); tondo(c, x + 14 * k, y - 20 * k, 29 * k, f); }
+function stella(c, x, y, r, f, a = 0) { c.fillStyle = f; c.beginPath(); for (let i = 0; i < 10; i++) { const q = a - Math.PI / 2 + i * Math.PI / 5, k = i % 2 ? r * .5 : r; c.lineTo(x + Math.cos(q) * k, y + sin(q) * k); } c.closePath(); c.fill(); }
+function fiore(c, x, y, f, a = 0) { for (let i = 0; i < 5; i++) tondo(c, x + Math.cos(a + i * TAU / 5) * 9, y + sin(a + i * TAU / 5) * 9, 7, f); tondo(c, x, y, 6, '#ffd84d'); }
+function abete(c, x, y, k, f) { c.save(); c.translate(x, y); c.scale(k, k); rr(c, -9, -14, 18, 26, 4, '#7a4a2c'); for (let i = 0; i < 3; i++) forma(c, `M0 ${-150 + i * 38}L${32 + i * 13} ${-78 + i * 34}H${-32 - i * 13}Z`, f); c.restore(); }
+function pesce(c, x, y, k, f, g, t, d = 1) { c.save(); c.translate(x, y); c.scale(k * d, k); c.save(); c.translate(-34, 0); c.rotate(sin(t * 7 + x) * .25 * Math.min(1, t)); forma(c, 'M8 0L-28-26Q-18 0-28 26Z', g); c.restore(); forma(c, 'M-10-24Q8-52 26-20Z', g); ovale(c, 0, 0, 44, 29, f); for (const q of [-12, 8]) linea(c, `M${q}-22Q${q + 10} 0 ${q} 22`, g, 6); tondo(c, 26, -6, 9, '#fff'); tondo(c, 28, -6, 5, INK); linea(c, 'M32 10q-7 5-12 0', INK, 3); c.restore(); }
+
+const SCENE = [
+  { nome: 'Mongolfiere', disegna(c, t) {
+    cielo(c, '#6cc5f5', '#c9edfb', '#fdf3d8');
+    ['#ff7a7a', '#ffb052', '#ffe36b', '#7fd68a', '#72b8f5', '#a98bea'].forEach((f, i) => { c.strokeStyle = f; c.lineWidth = 15; c.beginPath(); c.arc(400, 560, 440 - i * 15, Math.PI, TAU); c.stroke(); });
+    nuvola(c, 110 + t * 9 % 900, 90, 1.2); nuvola(c, 690 - t * 7 % 900, 70, 1); nuvola(c, 400 + t * 6 % 700, 480, 1.1);
+    forma(c, 'M0 470Q160 400 330 470T800 440V600H0Z', '#8fd46a'); forma(c, 'M0 530Q220 470 430 535T800 510V600H0Z', '#5fb548');
+    rr(c, 590, 440, 92, 74, 6, '#fff1de'); forma(c, 'M576 446L636 392L696 446Z', '#e2574c'); rr(c, 624, 472, 26, 42, 5, '#8a5630'); rr(c, 600, 458, 18, 18, 3, '#72b8f5'); rr(c, 656, 458, 18, 18, 3, '#72b8f5');
+    abete(c, 540, 520, .7, '#2f8a4c'); abete(c, 736, 530, .85, '#2f8a4c');
+    const pallone = (x, y, k, n, tinte, f) => { const s = Math.min(1, t); y += sin(t * 1.3 + f) * 26 * s; x += sin(t * .8 + f) * 16 * s; c.save(); c.translate(x, y); c.rotate(sin(t * 1.1 + f) * .05 * s); c.scale(k, k);
+      linea(c, 'M-44 78L-34 150M44 78L34 150', '#7a4a2c', 4); bestia(c, n, 0, 124, 92, sin(t * 3 + f) * .1 * s); rr(c, -42, 156, 84, 50, 12, '#c98b55'); for (const q of [170, 188]) linea(c, `M-38 ${q}H38`, '#9a6236', 4); rr(c, -47, 150, 94, 14, 7, '#e0a86c');
+      c.save(); const p = new Path2D('M0-120C76-120 112-66 112-14C112 34 66 62 46 92H-46C-66 62-112 34-112-14C-112-66-76-120 0-120Z'); c.clip(p); c.fillStyle = tinte[0]; c.fillRect(-120, -130, 240, 240); ovale(c, 0, -14, 74, 118, tinte[1]); ovale(c, 0, -14, 30, 118, tinte[0]); ovale(c, -58, -66, 16, 32, '#ffffff55', .5); c.restore(); rr(c, -48, 84, 96, 14, 7, tinte[2]); c.restore(); };
+    pallone(170, 215, 1.05, 'coniglio', ['#ff6f91', '#ffd3dd', '#c9416a'], 0); pallone(420, 165, .92, 'panda', ['#ffc531', '#fff3c4', '#d98a00'], 2); pallone(655, 205, .98, 'volpe', ['#7c6cf0', '#d6d0ff', '#5145b8'], 4);
+    for (let i = 0; i < 6; i++) fiore(c, 60 + i * 84, 570 - (i % 2) * 22, ['#fff', '#ffb3c4', '#ffe36b'][i % 3], t * .5);
+  } },
+  { nome: 'Fondo del mare', disegna(c, t) {
+    const s = Math.min(1, t); cielo(c, '#3fc0e8', '#1f8fd0', '#15559c');
+    for (let i = 0; i < 5; i++) forma(c, `M${60 + i * 170} 0h70L${40 + i * 170 + sin(t + i) * 30 * s} 600h-120Z`, '#ffffff14');
+    forma(c, 'M0 505Q200 455 400 508T800 480V600H0Z', '#f4d58c'); forma(c, 'M0 555Q240 515 480 560T800 545V600H0Z', '#e6bd68');
+    c.save(); c.translate(530 + sin(t * .6) * 45 * s, 170 + sin(t * 1.2) * 16 * s); // balena
+    c.save(); c.translate(-150, -6); c.rotate(sin(t * 2.4) * .2 * s); forma(c, 'M22 10Q-26 12-54-46Q-20-40-6-22Q-10-54 18-74Q36-30 22 10Z', '#3558a8'); c.restore();
+    forma(c, 'M-160 0Q-60-10-10-70Q60-118 140-76Q206-34 176 36Q140 92 30 86Q-90 76-160 0Z', '#4a74cf'); forma(c, 'M174 32Q140 92 30 86Q-40 80-92 46Q40 76 174 32Z', '#d9e8ff'); for (let i = 0; i < 4; i++) linea(c, `M${20 + i * 32} ${62 - i * 4}q4 9 2 18`, '#a9c4ef', 4);
+    tondo(c, 116, -18, 13, '#fff'); tondo(c, 119, -17, 8, INK); tondo(c, 122, -20, 3, '#fff'); tondo(c, 92, 10, 11, '#ff9db555'); linea(c, 'M172 14q-24 18-46 6', INK, 5); c.save(); c.translate(40, 44); c.rotate(.5 + sin(t * 2.4) * .25 * s); ovale(c, 0, 26, 18, 38, '#3558a8'); c.restore(); c.restore();
+    c.save(); c.translate(180, 370 + sin(t * 1.6) * 14 * s); // polpo
+    for (let i = 0; i < 6; i++) { const x = -75 + i * 30, d = sin(t * 3 + i) * 16 * s; linea(c, `M${x * .7} 40Q${x * 1.2 + d} 90 ${x * 1.35 - d} 128q${i < 3 ? -16 : 16} 10 ${i < 3 ? -26 : 26}-6`, i % 2 ? '#b24fc0' : '#c866d4', 24); }
+    ovale(c, 0, -8, 88, 82, '#c866d4'); ovale(c, -36, -50, 22, 13, '#e6a6ee', -.6); for (const q of [-30, 30]) { tondo(c, q, -4, 19, '#fff'); tondo(c, q + 3, -1, 11, INK); tondo(c, q + 7, -6, 4, '#fff'); tondo(c, q * 1.8, 24, 11, '#ff8fb388'); } linea(c, 'M-16 26q16 16 32 0', INK, 6); c.restore();
+    const giro = (x, v) => (x + t * v + 100 + 9e4) % 1000 - 100;
+    pesce(c, giro(360, 50), 330, 1.1, '#ff9a3c', '#e06a12', t); pesce(c, giro(90, 38), 130, 1, '#ffd84d', '#e09a10', t); pesce(c, giro(255, 60), 70, .75, '#ff7aa8', '#d44a7c', t); pesce(c, giro(690, -44), 350, 1.15, '#7fe0a0', '#36a865', t, -1); pesce(c, giro(470, -56), 440, .8, '#ffd84d', '#e09a10', t, -1);
+    for (const [x, f, k] of [[330, '#ff6f7f', 1], [740, '#ff8a5c', 1.25], [40, '#ff6fae', .9]]) { c.save(); c.translate(x, 535); c.scale(k, k); linea(c, 'M0 0V-90M0-30Q-36-34-36-74M0-46Q34-48 36-96M-36-52q-18-4-20-24M36-72q16-4 20-22', f, 17); c.restore(); }
+    for (const x of [290, 420, 590, 640]) { const d = sin(t * 1.8 + x) * 16 * s; linea(c, `M${x} 560Q${x - 24} 510 ${x + d * .5} 480T${x + d} 400`, '#2fae74', 13); }
+    stella(c, 520, 552, 27, '#ff8f5a', .2); tondo(c, 512, 549, 3, INK); tondo(c, 526, 550, 3, INK);
+    c.save(); c.translate(640 + sin(t * 2) * 30 * s, 545); for (const q of [-1, 1]) { linea(c, `M${q * 24}-4L${q * 44}-24M${q * 22} 10l${q * 20} 12`, '#d8402f', 7); tondo(c, q * 48, -32, 13, '#ef5a45'); linea(c, `M${q * 10}-14V-30`, '#d8402f', 4); tondo(c, q * 10, -33, 8, '#fff'); tondo(c, q * 10, -33, 4, INK); } ovale(c, 0, 0, 36, 24, '#ef5a45'); linea(c, 'M-9 4q9 8 18 0', INK, 4); c.restore();
+    for (let i = 0; i < 14; i++) { const x = rnd(i) * L + sin(t * 2 + i) * 8 * s, y = (rnd(i + 30) * 520 - t * (40 + rnd(i) * 40) + 9e4) % 560; c.strokeStyle = '#ffffffa0'; c.lineWidth = 3; c.beginPath(); c.arc(x, y, 5 + rnd(i + 9) * 10, 0, TAU); c.stroke(); }
+  } },
+  { nome: 'Fattoria', disegna(c, t) {
+    const s = Math.min(1, t); cielo(c, '#7fd0f7', '#d5f1fb'); c.save(); c.translate(640, 105); c.rotate(t * .4); for (let i = 0; i < 12; i++) { c.rotate(TAU / 12); rr(c, -7, -98, 14, 32, 7, '#ffd23c'); } c.restore(); tondo(c, 640, 105, 56, '#ffdc5c'); for (const q of [-18, 18]) tondo(c, 640 + q, 98, 6, INK); linea(c, 'M624 116q16 14 32 0', INK, 5);
+    nuvola(c, 400 + t * 10 % 700, 80, 1.15); nuvola(c, 90 + t * 7 % 900, 60, .9);
+    forma(c, 'M0 330Q200 250 420 330T800 290V600H0Z', '#a6dc78'); forma(c, 'M0 400Q260 350 520 405T800 380V600H0Z', '#7cc653');
+    for (const [x, k] of [[395, 1], [735, 1.15]]) { rr(c, x - 9 * k, 265, 18 * k, 85, 6, '#8a5630'); for (const [a, b, q] of [[-28, 6, 34], [28, 6, 34], [0, -28, 42]]) tondo(c, x + a * k, 250 + b * k, q * k, '#4fa84a'); for (const [a, b] of [[-26, 4], [20, 14], [2, -34], [34, -8]]) tondo(c, x + a * k, 250 + b * k, 7, '#ef4b3f'); }
+    rr(c, 50, 240, 260, 200, 6, '#d9453d'); forma(c, 'M30 252L80 152L180 100L280 152L330 252Z', '#8f2b2b'); forma(c, 'M62 244L102 166L180 126L258 166L298 244Z', '#d9453d'); rr(c, 118, 312, 124, 128, 4, '#fff'); rr(c, 127, 321, 106, 119, 3, '#b8332e'); linea(c, 'M130 324L230 437M230 324L130 437', '#fff', 9);
+    tondo(c, 180, 216, 44, '#fff'); tondo(c, 180, 216, 36, '#5a2323'); c.save(); c.beginPath(); c.arc(180, 216, 36, 0, TAU); c.clip(); bestia(c, 'gatto', 180, 226 - Math.abs(sin(t * 2)) * 10 * s, 70); c.restore();
+    bestia(c, 'mucca', 480, 350 + sin(t * 2) * 10 * s, 210, sin(t * 1.4) * .07 * s);
+    for (let x = 345; x < 800; x += 62) { rr(c, x, 372, 22, 96, 6, '#fff'); } for (const y of [394, 432]) rr(c, 330, y, 480, 16, 5, '#f1e6d6');
+    ovale(c, 655, 540, 130, 44, '#8f5f3a'); ovale(c, 655, 532, 108, 32, '#a8744a'); c.save(); c.beginPath(); c.rect(500, 300, 300, 240); c.clip(); bestia(c, 'maiale', 655, 494 + sin(t * 2.6) * 12 * s, 156, sin(t * 2) * .09 * s); c.restore(); ovale(c, 655, 548, 72, 13, '#a8744a');
+    const u = Math.abs(sin(t * 4)) * 26 * s; bestia(c, 'pulcino', 395, 520 - u, 104, sin(t * 4) * .12 * s); bestia(c, 'pulcino', 300, 545 - Math.abs(sin(t * 4 + 1)) * 26 * s, 78);
+    forma(c, 'M20 560Q24 478 110 474T206 560Z', '#f0c552'); linea(c, 'M40 545Q70 500 130 492M70 552Q110 515 180 522M110 484q-20 30-10 70', '#cf9d2c', 5);
+    for (let i = 0; i < 7; i++) fiore(c, 225 + i * 88, 578 - (i % 3) * 9, ['#ff8fb3', '#fff', '#c9a2ff'][i % 3], t);
+  } },
+  { nome: 'Spazio', disegna(c, t) {
+    const s = Math.min(1, t); cielo(c, '#1b1650', '#3a2a80', '#7a3f9d'); for (let i = 0; i < 60; i++) { const r = 1.5 + rnd(i + 5) * 3; tondo(c, rnd(i) * L, rnd(i + 90) * 460, r * (1 + sin(t * 4 + i) * .5 * s), '#fff'); }
+    for (const [x, y, r, f] of [[330, 70, 16, '#ffe36b'], [60, 285, 14, '#9be8ff'], [735, 300, 17, '#ffe36b'], [520, 60, 11, '#ffb3d1']]) stella(c, x, y, r * (1 + sin(t * 3 + x) * .2 * s), f, t * .6);
+    tondo(c, 125, 120, 74, '#ff9a5c'); c.save(); c.beginPath(); c.arc(125, 120, 74, 0, TAU); c.clip(); for (const [y, f] of [[80, '#ffc08a'], [122, '#e8743a'], [160, '#ffc08a']]) linea(c, `M40 ${y}Q125 ${y + 22} 210 ${y}`, f, 16); c.restore();
+    c.save(); c.translate(655, 140); c.rotate(-.35 + sin(t) * .1 * s); c.strokeStyle = '#ffd3f0'; c.lineWidth = 15; c.beginPath(); c.ellipse(0, 0, 116, 28, 0, Math.PI, TAU); c.stroke(); tondo(c, 0, 0, 68, '#58c7c0'); ovale(c, -20, -26, 22, 13, '#a6ece6', -.5); tondo(c, 26, 26, 11, '#3aa39c'); tondo(c, 34, -22, 8, '#3aa39c'); c.beginPath(); c.ellipse(0, 0, 116, 28, 0, 0, Math.PI); c.stroke(); c.restore();
+    forma(c, 'M0 500Q200 405 420 462T800 440V600H0Z', '#c8c4e6'); forma(c, 'M0 560Q250 500 500 552T800 530V600H0Z', '#aaa4d2'); for (const [x, y, r] of [[90, 510, 32], [300, 545, 40], [505, 500, 27], [745, 495, 32], [560, 570, 26]]) { ovale(c, x, y, r, r * .42, '#8f88bd'); ovale(c, x, y + 4, r * .8, r * .28, '#a39cce'); }
+    c.save(); c.translate(395 + sin(t * .9) * 60 * s, 265 - sin(t * 1.3) * 34 * s); c.rotate(.28 + sin(t * .9) * .12 * s); // razzo
+    const q = 1 + sin(t * 22) * .16 * s; forma(c, `M-34 112Q-40 ${165 * q} 0 ${215 * q}Q40 ${165 * q} 34 112Z`, '#ff8a2a'); forma(c, `M-18 112Q-20 ${145 * q} 0 ${172 * q}Q20 ${145 * q} 18 112Z`, '#ffe36b');
+    forma(c, 'M-50 30Q-104 66-96 132L-44 104ZM50 30Q104 66 96 132L44 104Z', '#e2453c'); forma(c, 'M0-165Q72-90 62 30Q58 84 40 114H-40Q-58 84-62 30Q-72-90 0-165Z', '#f7f7ff'); forma(c, 'M0-165Q44-120 56-66H-56Q-44-120 0-165Z', '#e2453c'); forma(c, 'M-56 60H56Q52 90 40 114H-40Q-52 90-56 60Z', '#4a74cf');
+    tondo(c, 0, -8, 50, '#ffc531'); tondo(c, 0, -8, 41, '#8fd3f4'); c.save(); c.beginPath(); c.arc(0, -8, 41, 0, TAU); c.clip(); bestia(c, 'gatto', 0, 0, 78, sin(t * 3) * .12 * s); c.restore(); c.restore();
+    c.save(); c.translate(640, 470 - Math.abs(sin(t * 3)) * 34 * s); linea(c, 'M-24-62L-34-92M24-62L34-92', '#4fae3c', 7); tondo(c, -35, -96, 10, '#ffe36b'); tondo(c, 35, -96, 10, '#ffe36b'); linea(c, `M-46 6Q-80 0-84 ${-34 - sin(t * 8) * 16 * s}M46 6Q76 14 78 36`, '#6cc84a', 15); forma(c, 'M-54 60Q-66-74 0-74T54 60Q30 74 0 62Q-30 74-54 60Z', '#7fdc58'); for (const x of [-24, 24]) { tondo(c, x, -26, 19, '#fff'); tondo(c, x, -24, 10, INK); tondo(c, x + 4, -28, 4, '#fff'); } linea(c, 'M-20 10q20 22 40 0', INK, 6); c.restore();
+    c.save(); c.translate(170 + sin(t * 1.1) * 70 * s, 335 + sin(t * 2.1) * 20 * s); forma(c, 'M-40 14L-74 118H74L40 14Z', '#fff7a840'); tondo(c, 0, -8, 40, '#bdf0ff'); c.save(); c.beginPath(); c.arc(0, -8, 40, 0, TAU); c.clip(); bestia(c, 'rana', 0, -6, 66); c.restore(); ovale(c, 0, 12, 88, 24, '#f06fae'); for (const x of [-54, -18, 18, 54]) tondo(c, x, 14, 8, '#ffe36b'); c.restore();
+    linea(c, 'M245 505V400', '#e8e6f7', 7); forma(c, `M248 402Q275 ${392 + sin(t * 5) * 8 * s} 320 404V450Q275 ${440 + sin(t * 5) * 8 * s} 248 450Z`, '#ff6f91'); stella(c, 283, 424, 14, '#fff');
+  } },
+  { nome: 'Savana', disegna(c, t) {
+    const s = Math.min(1, t); cielo(c, '#ff9d5c', '#ffd08a', '#fff0c4'); tondo(c, 400, 240, 118, '#fff3b0'); tondo(c, 400, 240, 92, '#ffe06b');
+    nuvola(c, 640 + t * 8 % 600, 90, 1, '#ffe3c4'); nuvola(c, 230 - t * 6 % 500, 70, .9, '#ffe3c4'); for (let i = 0; i < 3; i++) { const x = 330 + i * 62 + t * 30 % 700, y = 110 + (i % 2) * 24, a = 11 + sin(t * 9 + i) * 11 * s; linea(c, `M${x - 20} ${y - a}Q${x - 6} ${y - 8} ${x} ${y}Q${x + 6} ${y - 8} ${x + 20} ${y - a}`, '#8a4a3a', 5); }
+    forma(c, 'M0 350L110 250L200 330L300 280L420 370H0Z', '#d98a5e'); forma(c, 'M0 370Q220 320 440 372T800 345V600H0Z', '#e6bf5a');
+    linea(c, 'M640 420Q650 320 615 250M640 330Q680 290 712 236', '#7a4a2c', 24); for (const [x, y, a, b] of [[610, 215, 118, 34], [715, 200, 92, 30], [655, 178, 98, 32]]) ovale(c, x, y, a, b, '#5a9a3c'); for (const [x, y] of [[570, 205], [650, 172], [730, 192]]) ovale(c, x, y, 38, 10, '#83bd58');
+    c.save(); c.translate(130, 430); c.rotate(sin(t * 1.2) * .06 * s); // giraffa
+    forma(c, 'M-44 200L-26-190H28L52 200Z', '#ffc94d'); for (const [x, y, r] of [[-8, 90, 17], [18, 40, 15], [-10, -10, 14], [12, -60, 13], [-6, -108, 12], [24, 110, 14]]) tondo(c, x, y, r, '#c97a2c'); c.translate(4, -212); c.rotate(sin(t * 2) * .08 * s);
+    for (const q of [-1, 1]) { linea(c, `M${q * 16}-34V-68`, '#c97a2c', 8); tondo(c, q * 16, -72, 10, '#8a5630'); ovale(c, q * 56, -24, 25, 12, '#ffc94d', q * -.4); } ovale(c, 0, 0, 44, 48, '#ffc94d'); ovale(c, 0, 36, 38, 27, '#ffe9b8'); for (const q of [-22, 22]) { tondo(c, q, -8, 8, INK); tondo(c, q + 2, -11, 3, '#fff'); tondo(c, q * .55, 30, 4, '#c97a2c'); } linea(c, 'M-14 44q14 10 28 0', INK, 4); c.restore();
+    bestia(c, 'elefante', 370, 355 + sin(t * 1.7) * 9 * s, 260, sin(t * 1.3) * .06 * s);
+    forma(c, 'M210 530Q250 470 320 494Q370 468 440 492Q510 466 540 530Z', '#7fb544'); bestia(c, 'leone', 640, 450 + sin(t * 2.2) * 9 * s, 200, sin(t * 1.6) * .08 * s);
+    forma(c, 'M0 520Q260 470 520 520T800 505V600H0Z', '#c9a83e'); for (let i = 0; i < 26; i++) { const x = 500 + i * 12, d = sin(t * 2 + i) * 8 * s; linea(c, `M${x} 560Q${x} 530 ${x + d + (i % 3 - 1) * 9} ${490 + (i % 4) * 9}`, i % 2 ? '#a3862c' : '#8fae3c', 7); }
+    ovale(c, 330, 562, 170, 34, '#5cc0e8'); ovale(c, 330, 556, 140, 22, '#8fdcf5'); ovale(c, 330, 562, 62, 15, '#4fa84a'); bestia(c, 'rana', 330, 522 - Math.abs(sin(t * 3.4)) * 46 * s, 92); ovale(c, 230, 568, 34, 9, '#4fa84a'); fiore(c, 230, 558, '#ffb3d1', t); for (const x of [30, 70, 110]) linea(c, `M${x} 600Q${x} 560 ${x + sin(t * 2 + x) * 8 * s - 8} 530`, '#8fae3c', 9);
+  } },
+  { nome: 'Neve', disegna(c, t) {
+    const s = Math.min(1, t); cielo(c, '#23346e', '#3f6fae', '#a9d8ec'); for (let i = 0; i < 24; i++) tondo(c, rnd(i + 3) * L, rnd(i + 60) * 200, 2 + rnd(i) * 2, '#fff');
+    [['#6fe8b588', 60], ['#8fb5ff77', 105], ['#d08cff66', 145]].forEach(([f, y], i) => { const d = sin(t * 1.2 + i) * 26 * s; linea(c, `M-30 ${y + 40}Q180 ${y - 60 + d} 400 ${y + 20}T830 ${y - 10 - d}`, f, 34); });
+    tondo(c, 690, 90, 42, '#fff6cf'); tondo(c, 676, 80, 8, '#ece0a8'); tondo(c, 704, 104, 10, '#ece0a8');
+    forma(c, 'M-20 380L150 170L290 340L420 200L590 380Z', '#6f93c9'); forma(c, 'M150 170L105 226L135 246L155 228L180 248L198 228ZM420 200L376 247L404 264L424 246L448 262L466 249Z', '#fff'); forma(c, 'M480 390L650 230L820 390Z', '#83a6d8'); forma(c, 'M650 230L604 273L632 290L652 270L676 290L696 273Z', '#fff');
+    forma(c, 'M0 385Q200 330 420 385T800 360V600H0Z', '#e6f4fc'); abete(c, 60, 405, 1.15, '#2f7a5a'); abete(c, 345, 385, .85, '#2f7a5a'); abete(c, 745, 400, 1.2, '#2f7a5a'); for (const [x, y] of [[60, 236], [345, 260], [745, 224]]) stella(c, x, y, 17 + sin(t * 4 + x) * 4 * s, '#ffe36b');
+    forma(c, 'M95 480Q95 330 215 330T335 480Z', '#cfe6f7'); linea(c, 'M112 420H318M150 368H280M160 420V478M215 332V368M270 420V478M180 368V420M250 368V420', '#a3c6e3', 5); forma(c, 'M160 486V430Q160 385 215 385T270 430V486Z', '#a3c6e3'); forma(c, 'M174 486V434Q174 400 215 400T256 434V486Z', '#36466e'); c.save(); c.beginPath(); c.rect(174, 300, 82, 184); c.clip(); bestia(c, 'pinguino', 215 + sin(t * 2) * 12 * s, 452, 86); c.restore();
+    c.save(); c.translate(610, 470); c.rotate(sin(t * 2) * .06 * s); tondo(c, 0, 22, 66, '#fff'); tondo(c, 0, -66, 46, '#fff'); linea(c, `M-54-4L-104 ${-44 - sin(t * 6) * 18 * s}M54-4L102-30`, '#7a4a2c', 8); for (const y of [-2, 24, 50]) tondo(c, 0, y, 6, INK); for (const q of [-16, 16]) tondo(c, q, -76, 6, INK); forma(c, 'M-2-66L42-56L-2-52Z', '#ff8a2a'); linea(c, 'M-16-44q16 12 32 0', INK, 4); rr(c, -44, -32, 88, 19, 9, '#e2453c'); rr(c, 18, -26, 20, 50, 7, '#e2453c'); rr(c, -52, -110, 104, 13, 6, '#4a3aa8'); rr(c, -33, -164, 66, 58, 8, '#4a3aa8'); rr(c, -33, -124, 66, 12, 0, '#ffc531'); c.restore();
+    forma(c, 'M0 520Q240 470 500 528T800 505V600H0Z', '#fff'); c.save(); c.translate(410 + sin(t * 1.5) * 90 * s, 535 + Math.cos(t * 1.5) * 5 * s); linea(c, 'M-74 40H62Q86 40 84 18M-50 40V14M36 40V14', '#c9416a', 9); rr(c, -76, 2, 138, 15, 7, '#ff8a5c'); bestia(c, 'coniglio', -26, -46, 108, sin(t * 5) * .06 * s); bestia(c, 'pinguino', 38, -28, 74, sin(t * 5 + 1) * .09 * s); c.restore();
+    for (let i = 0; i < 46; i++) { const x = (rnd(i) * L + sin(t + i) * 24 * s + L) % L, y = (rnd(i + 20) * A + t * (45 + rnd(i) * 50)) % A; tondo(c, x, y, 3 + rnd(i + 40) * 4, '#fff'); }
+  } },
+];
+
+/* ===== Stato ===== */
+const KEY = 'puzzlemagico-1';
+let liv = 0, fatti = [], quale = 0, modo = 'scelta', T = 0, mt = 0, fermo = 0, vita = 0, pezzi = [], incastri = null, scintille = [], quadro = null, Q = { x: 0, y: 0, w: 1, h: 1 }, tavola = null, visto = false;
+const dita = new Map(); // un pezzo per dito: si può giocare in due
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) { liv = lim(s.liv | 0, 0, LIVELLI.length - 1); fatti = Array.isArray(s.fatti) ? s.fatti : []; } } catch (e) { }
+const salva = () => { try { localStorage.setItem(KEY, JSON.stringify({ liv, fatti })); } catch (e) { } };
+
+/* ===== I pezzi ===== */
+function lato(p, x0, y0, x1, y1, s, k) { // un bordo, con la linguetta da una parte o dall'altra (s = 0: dritto)
+  if (!s) return p.lineTo(x1, y1);
+  const l = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / l, uy = (y1 - y0) / l, P = (a, b) => [x0 + ux * (l / 2 + a * k) - uy * b * k * s, y0 + uy * (l / 2 + a * k) + ux * b * k * s];
+  p.lineTo(...P(-.6, 0)); p.bezierCurveTo(...P(-.3, 0), ...P(-.3, .2), ...P(-.38, .35)); p.bezierCurveTo(...P(-.8, .75), ...P(-.5, 1.25), ...P(0, 1.25)); p.bezierCurveTo(...P(.5, 1.25), ...P(.8, .75), ...P(.38, .35)); p.bezierCurveTo(...P(.3, .2), ...P(.3, 0), ...P(.6, 0)); p.lineTo(x1, y1);
+}
+function taglia() { // misure del quadro e del vassoio, poi un'immagine per ogni pezzo
+  if (modo === 'scelta') return;
+  const [C, R] = LIVELLI[liv], w = Base.w, h = Base.h, m = 20, largo = w > h; let vx, vy, vw, vh;
+  if (largo) { Q.w = Math.min((w - m * 3) * .64, (h - m * 2) * L / A); Q.h = Q.w * A / L; Q.x = m; Q.y = (h - Q.h) / 2; vx = Q.x + Q.w + m; vy = m; vw = w - vx - m; vh = h - m * 2; }
+  else { Q.w = Math.min(w - m * 2, (h - m * 3) * .56 * L / A); Q.h = Q.w * A / L; Q.x = (w - Q.w) / 2; Q.y = m; vx = m; vy = Q.y + Q.h + m; vw = w - m * 2; vh = h - vy - m; }
+  tavola = { x: vx, y: vy, w: vw, h: vh };
+  const d = Base.canvas.width / w, cw = Q.w / C, ch = Q.h / R, k = Math.min(cw, ch) * .2, bordo = k * 1.25 + 4;
+  quadro = document.createElement('canvas'); quadro.width = Math.ceil(Q.w * d); quadro.height = Math.ceil(Q.h * d); const qc = quadro.getContext('2d'); qc.scale(quadro.width / L, quadro.height / A); SCENE[quale].disegna(qc, 0);
+  let gr = [1, 1, 0]; for (let c = 1; c <= C * R; c++) { const r = Math.ceil(C * R / c), s = Math.min(.92, vw / c / (cw + k * 2.8), vh / r / (ch + k * 2.8)); if (s > gr[2]) gr = [c, r, s]; } // la griglia che tiene i pezzi più grandi
+  for (const p of pezzi) {
+    p.w = cw; p.h = ch; p.cx = Q.x + (p.c + .5) * cw; p.cy = Q.y + (p.r + .5) * ch; p.sx = vx + (p.i % gr[0] + .5) * vw / gr[0]; p.sy = vy + (Math.floor(p.i / gr[0]) + .5) * vh / gr[1]; p.ss = gr[2]; p.mezzoX = vw / gr[0] / 2; p.mezzoY = vh / gr[1] / 2;
+    const f = p.forma = new Path2D(), x = -cw / 2, y = -ch / 2, X = cw / 2, Y = ch / 2, v = incastri.v, o = incastri.o; f.moveTo(x, y);
+    lato(f, x, y, X, y, p.r ? o[p.r - 1][p.c] : 0, k); lato(f, X, y, X, Y, p.c < C - 1 ? -v[p.r][p.c] : 0, k); lato(f, X, Y, x, Y, p.r < R - 1 ? -o[p.r][p.c] : 0, k); lato(f, x, Y, x, y, p.c ? v[p.r][p.c - 1] : 0, k); f.closePath();
+    const i = p.foto = document.createElement('canvas'), W = p.fw = cw + bordo * 2, H = p.fh = ch + bordo * 2; i.width = Math.ceil(W * d); i.height = Math.ceil(H * d); const c = i.getContext('2d'); c.scale(d, d); c.translate(W / 2, H / 2); c.save(); c.clip(f); c.drawImage(quadro, x - p.c * cw, y - p.r * ch, Q.w, Q.h);
+    c.lineWidth = 5; c.strokeStyle = '#ffffff90'; c.translate(1.5, 1.5); c.stroke(f); c.translate(-3, -3); c.strokeStyle = '#00000030'; c.stroke(f); c.restore(); c.lineWidth = 1.5; c.strokeStyle = '#00000055'; c.stroke(f);
+    if (p.ok) { p.x = p.cx; p.y = p.cy; p.s = 1; } else if (p.x == null) { p.x = p.sx; p.y = p.sy; p.s = 0; } else { p.x = p.sx; p.y = p.sy; p.s = p.ss; }
+  }
+}
+function comincia(n) {
+  quale = n; modo = 'gioca'; mt = fermo = vita = 0; scintille = []; dita.clear(); const [C, R] = LIVELLI[liv], segno = () => Math.random() < .5 ? 1 : -1, griglia = () => Array.from({ length: R }, () => Array.from({ length: C }, segno)); incastri = { v: griglia(), o: griglia() };
+  const posti = [...Array(C * R).keys()]; do for (let i = posti.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [posti[i], posti[j]] = [posti[j], posti[i]]; } while (posti.every((v, i) => v === i));
+  pezzi = posti.map((i, n) => ({ i, c: n % C, r: n / C | 0, x: null, y: 0, s: 0, ok: false, su: 0, lampo: 0 })); $('scelta').hidden = true; $('fine').hidden = true; taglia(); nota(523, .15); nota(784, .2, .1);
+  if (window.Shell) Shell.indietro(scegli, 'Scegli un altro disegno');
+}
+function scegli() { modo = 'scelta'; dita.clear(); $('fine').hidden = true; $('scelta').hidden = false; if (window.Shell) Shell.indietro(null); galleria(); }
+function alPosto(p) {
+  p.ok = true; p.x = p.cx; p.y = p.cy; p.s = 1.08; p.lampo = 1; visto = true; const n = pezzi.filter(q => q.ok).length; nota([523, 587, 659, 698, 784, 880, 988, 1047, 1175, 1319, 1397, 1568][n - 1], .2); nota(262, .08, 0, 'sine', .2);
+  for (let i = 0; i < (Base.calmo ? 4 : 14); i++) { const a = Math.random() * TAU, v = 90 + Math.random() * 190; scintille.push({ x: p.x, y: p.y, vx: Math.cos(a) * v, vy: sin(a) * v, l: 1, r: 7 + Math.random() * 9, f: ['#ffd84d', '#fff', '#ff8fb3'][i % 3] }); }
+  if (n < pezzi.length) return;
+  modo = 'fine'; mt = 0; if (!fatti.includes(quale)) fatti.push(quale); salva(); Base.fanfara(); const io = pezzi; setTimeout(() => { if (modo === 'fine' && pezzi === io) Base.fine(() => comincia((quale + 1) % SCENE.length)); }, 2600);
+}
+const vicino = (p, k) => Math.hypot((p.x - p.cx) / p.w, (p.y - p.cy) / p.h) < k;
+
+/* ===== Dita ===== */
+Base.avvia({ titolo: 'Puzzle Magico', passo, disegna, misura() { if (pezzi.length) { dita.clear(); taglia(); } } });
+Base.canvas.addEventListener('pointerdown', e => {
+  e.preventDefault(); if (modo !== 'gioca') return; const [x, y] = Base.punto(e), presi = [...dita.values()].map(d => d.p); fermo = 0;
+  const p = pezzi.filter(p => !p.ok && !presi.includes(p)).reverse().find(p => Math.abs(x - p.x) < Math.max(p.w * p.s / 2, p.mezzoX * .9) && Math.abs(y - p.y) < Math.max(p.h * p.s / 2, p.mezzoY * .9)); if (!p) return;
+  dita.set(e.pointerId, { p, dx: (p.x - x) * .8, dy: (p.y - y) * .8, x, y }); pezzi.splice(pezzi.indexOf(p), 1); pezzi.push(p); try { Base.canvas.setPointerCapture(e.pointerId); } catch (_) { } nota(440, .09, 0, 'sine', .14);
+});
+Base.canvas.addEventListener('pointermove', e => { const d = dita.get(e.pointerId); if (!d) return; [d.x, d.y] = Base.punto(e); d.p.x = lim(d.x + d.dx, 0, Base.w); d.p.y = lim(d.y + d.dy, 0, Base.h); fermo = 0; if (vicino(d.p, .1)) { dita.delete(e.pointerId); alPosto(d.p); } });
+for (const n of ['pointerup', 'pointercancel']) Base.canvas.addEventListener(n, e => { const d = dita.get(e.pointerId); if (!d) return; dita.delete(e.pointerId); if (vicino(d.p, PRESA)) alPosto(d.p); else { d.p.aiuto = 1.6; nota(330, .16, 0, 'sine', .12, 247); } }); // non era lì: torna nel vassoio e il suo posto si illumina
+
+/* ===== Aggiornamento e disegno ===== */
+function passo(dt) {
+  if (modo === 'scelta') return; T += dt; mt += dt; fermo = dita.size ? 0 : fermo + dt; const presi = [...dita.values()].map(d => d.p);
+  for (const p of pezzi) { const su = presi.includes(p), k = Math.min(1, dt * 9); p.su += ((su ? 1 : 0) - p.su) * Math.min(1, dt * 14); p.lampo = Math.max(0, p.lampo - dt * 2); p.aiuto = Math.max(0, (p.aiuto || 0) - dt); p.s += ((p.ok ? 1 : su ? 1.04 : p.ss) - p.s) * k; if (!su && !p.ok) { p.x += (p.sx - p.x) * k; p.y += (p.sy - p.y) * k; } }
+  for (const b of scintille) { b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 260 * dt; b.l -= dt * 1.6; } scintille = scintille.filter(b => b.l > 0);
+  if (modo === 'fine' && mt > .7 && !Base.calmo) vita += dt;
+}
+function mostra(c, p) {
+  c.save(); c.translate(p.x, p.y); c.scale(p.s, p.s); if (!p.ok) { c.save(); c.translate(3 + p.su * 6, 5 + p.su * 12); c.fillStyle = '#3a1a3a38'; c.fill(p.forma); c.restore(); }
+  c.drawImage(p.foto, -p.fw / 2, -p.fh / 2, p.fw, p.fh); if (p.lampo) { c.globalAlpha = p.lampo * .7; c.fillStyle = '#fff'; c.fill(p.forma); } c.restore();
+}
+function disegna(c) {
+  if (modo === 'scelta') return; const w = Base.w, h = Base.h; c.fillStyle = '#f3dcf0'; c.fillRect(0, 0, w, h); for (let i = 0; i < 40; i++) tondo(c, rnd(i) * w, rnd(i + 50) * h, 7 + rnd(i + 9) * 9, '#e9c8e6');
+  if (modo === 'fine') { // il quadro cresce, i tagli spariscono e la scena si muove
+    const k = dolce(lim((mt - .5) / 1.1)), m = 16, W = Math.min(w - m * 2, (h - m * 2) * L / A), H = W * A / L, x = Q.x + ((w - W) / 2 - Q.x) * k, y = Q.y + ((h - H) / 2 - Q.y) * k, a = Q.w + (W - Q.w) * k, b = Q.h + (H - Q.h) * k;
+    rr(c, x - 10, y - 5, a + 20, b + 22, 24, '#8f3179'); rr(c, x - 10, y - 10, a + 20, b + 20, 24, '#fff'); c.save(); c.beginPath(); c.roundRect(x, y, a, b, 16 * k); c.clip(); c.save(); c.translate(x, y); c.scale(a / L, b / A); SCENE[quale].disegna(c, vita); c.restore();
+    if (mt < 1) { c.globalAlpha = 1 - mt; c.translate(x, y); c.scale(a / Q.w, b / Q.h); c.translate(-Q.x, -Q.y); for (const p of pezzi) mostra(c, p); c.globalAlpha = 1; } c.restore();
+    const l = lim((mt - .3) / 1); if (l > 0 && l < 1) { c.save(); c.beginPath(); c.rect(x, y, a, b); c.clip(); c.globalAlpha = .6; const u = x - 200 + (a + 400) * l; c.fillStyle = '#fff'; c.beginPath(); c.moveTo(u, y); c.lineTo(u + 90, y); c.lineTo(u - 30, y + b); c.lineTo(u - 120, y + b); c.fill(); c.restore(); }
+  } else {
+    rr(c, tavola.x, tavola.y, tavola.w, tavola.h, 26, '#ffffff80'); rr(c, Q.x - 10, Q.y - 5, Q.w + 20, Q.h + 22, 20, '#8f3179'); rr(c, Q.x - 10, Q.y - 10, Q.w + 20, Q.h + 20, 20, '#fff'); c.globalAlpha = .28; c.drawImage(quadro, Q.x, Q.y, Q.w, Q.h); c.globalAlpha = 1;
+    for (const p of pezzi) if (!p.ok) { c.save(); c.translate(p.cx, p.cy); c.setLineDash([9, 8]); c.lineWidth = 3; c.strokeStyle = '#8f317966'; c.stroke(p.forma); c.restore(); }
+    const guida = !dita.size && fermo > (visto ? AIUTO : 1.5) && pezzi.find(p => !p.ok);
+    for (const p of pezzi) { const a = p.aiuto ? Math.min(1, p.aiuto) : p === guida ? 1 : 0; if (a && !p.ok) { c.save(); c.translate(p.cx, p.cy); c.globalAlpha = a * (.45 + sin(T * 7) * .2); c.fillStyle = '#ffd84d'; c.fill(p.forma); c.restore(); } }
+    for (const p of pezzi) if (p.ok) mostra(c, p); for (const p of pezzi) if (!p.ok) mostra(c, p);
+    if (guida) { const f = dolce(lim(((T * .45) % 1) * 1.5 - .15)); Base.mano(c, guida.sx + (guida.cx - guida.sx) * f, guida.sy + (guida.cy - guida.sy) * f); }
+  }
+  for (const b of scintille) stella(c, b.x, b.y, b.r * Math.min(1, b.l * 2), b.f, b.l * 5);
+}
+
+/* ===== Scelta del disegno e di quanti pezzi ===== */
+$('livelli').innerHTML = LIVELLI.map(([c, r]) => `<button aria-label="${c * r} pezzi"><span style="grid-template-columns:repeat(${c},auto)">${'<i></i>'.repeat(c * r)}</span></button>`).join('');
+const segna = () => [...$('livelli').children].forEach((b, i) => b.setAttribute('aria-pressed', i === liv));
+[...$('livelli').children].forEach((b, i) => { b.onclick = () => { liv = i; salva(); segna(); nota(523 + i * 90, .12); }; });
+$('figure').innerHTML = SCENE.map(s => `<button aria-label="${s.nome}"><canvas width="480" height="360"></canvas></button>`).join('');
+[...$('figure').children].forEach((b, i) => { b.onclick = () => pronte.then(() => comincia(i)); });
+function galleria() { segna(); [...$('figure').children].forEach((b, i) => { if (fatti.includes(i) && !b.querySelector('svg')) b.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 24 24" fill="#ffd84d" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.500l2.900 6 6.600.9-4.800 4.600 1.200 6.500L12 17.300 6.100 20.500l1.200-6.500L2.500 9.400l6.600-.9z"/></svg>'); }); }
+pronte.then(() => { [...$('figure').querySelectorAll('canvas')].forEach((v, i) => { const c = v.getContext('2d'); c.scale(.6, .6); SCENE[i].disegna(c, 0); }); }); scegli();
+</script>
+</body>
+</html>

@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Scatola dei giochi</title>
+<meta name="claude:search" content="Menu di giochi per bambini piccoli, in italiano. Ogni gioco è una carta con una grande immagine: si tocca e si gioca, poi si torna al menu. Contiene giochi di macchinine, monoposto, un memory di animali, un bruco che mangia frutta, due foche che giocano a palla, una ruspa che risolve missioni con domande a immagini, un gioco sui numeri (più grande e più piccolo) con un pesce che mangia quelli più piccoli e un trenino da programmare con le frecce. C'è anche una chioccia che attraversa la strada per raccogliere i pulcini e aeroplanini che sparano palline colorate a palloncini e nuvoloni. Kids game launcher, arcade menu.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#1595a3">
+<meta name="apple-mobile-web-app-title" content="Giochi">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone/192.png">
+<link rel="apple-touch-icon" href="icone/180.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{color-scheme:light;margin:0;display:flex;flex-direction:column;background:#1595a3;color:#fff;font:700 18px/1.3 "Baloo 2","Arial Rounded MT Bold",system-ui,sans-serif;user-select:none;-webkit-user-select:none;overflow:hidden}
+[hidden]{display:none!important}
+button{font:inherit;color:inherit;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:5px solid #ffd84d;outline-offset:3px}
+#menu,#campo{flex:1;min-height:0}
+#menu{overflow-y:auto;display:flex;flex-direction:column}
+/* La barra in alto: la stessa nel menu e in tutti i giochi, che stanno sotto e non la vedono */
+#barra{--b:50px;flex:none;display:flex;gap:10px;align-items:center;padding:9px 14px;background:var(--c,#0000);color:var(--t,#fff)}
+#barra button{flex:none;width:var(--b);height:var(--b);border-radius:50%;background:#fff;color:#173a4a;display:grid;place-items:center;box-shadow:0 3px 0 #0003}
+#barra button:active{transform:scale(.93)}
+#barra svg{width:58%;height:58%;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+h1{flex:1;font-size:clamp(22px,3.6vw,40px);line-height:1.05;margin:0;padding-left:6px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#chi{flex:none;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#fff;color:#173a4a;border-radius:99px;padding:7px 18px;font-size:20px;line-height:1.2}
+#ciao{flex:none;align-self:center;display:flex;align-items:center;gap:12px;padding:14px 16px 0;font-size:clamp(26px,3.6vw,40px);line-height:1.1;font-weight:800}
+#pilota{width:7.4em;height:1.6em;font:inherit;color:#173a4a;text-align:center;border:0;border-radius:99px;background:#fff;padding:0 .5em;box-shadow:0 5px 0 #0e6d79;user-select:text;-webkit-user-select:text}
+#pilota::placeholder{color:#5b7f8a;font-size:.62em;opacity:1}
+#box{flex:1 0 auto;display:flex;flex-wrap:wrap;justify-content:center;align-content:center;gap:26px clamp(20px,4vw,48px);padding:18px max(20px,4vw)}
+.gioco{display:block;flex:0 1 clamp(280px,40vw,460px);background:#e9f6f4;color:#173a4a;border-radius:28px;padding:12px 12px 0;box-shadow:0 10px 0 #0e6d79;transition:transform .15s}
+.gioco:hover{transform:translateY(-5px)}.gioco:active{transform:scale(.97)}
+.gioco b{display:block;padding:12px 6px 14px;font-size:clamp(20px,2.6vw,28px);line-height:1.1;font-weight:800}
+.gioco span{display:grid;place-items:center;aspect-ratio:16/10;overflow:hidden;border-radius:18px;background:var(--c);color:var(--t)}
+.gioco img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.gioco span svg{width:34%}
+footer{flex:none;height:clamp(34px,9vh,76px);background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 60'%3E%3Cpath fill='%23ff7a5c' d='M0 18h60v42H0z'/%3E%3Cpath fill='%23ffd84d' d='M60 60a30 30 0 0 1 60 0z'/%3E%3Cpath fill='%238f6be8' d='M120 30h60v30h-60z'/%3E%3Cpath fill='%2357c785' d='M180 60l30-46 30 46z'/%3E%3Ccircle cx='30' cy='39' r='10' fill='%23fff'/%3E%3Cpath fill='%23fff' d='M142 37h16v16h-16z'/%3E%3C/svg%3E") 50% 100%/auto 100% repeat-x}
+#campo{background:#173a4a}
+#campo iframe{width:100%;height:100%;border:0;display:block}
+#avviso{margin:auto;text-align:center;padding:20px}
+@media(min-width:800px){.tanti .gioco{flex-basis:clamp(220px,min(27vw,38vh),420px)}}
+@media(max-width:640px){#barra{--b:44px;gap:4px 8px;padding:8px 10px}h1{padding:0}#barra:not(.casa){flex-wrap:wrap}#barra:not(.casa)::after{content:"";order:1;flex:0 0 100%}#barra:not(.casa) h1,#chi{order:2}#barra:not(.casa) h1{flex:1 1 0}#chi{font-size:17px;padding:5px 14px}#barra:not(.casa) #suono{margin-left:auto}}
+@media(max-height:520px){#barra{--b:42px;padding-block:5px}#chi{font-size:17px;padding:5px 14px}#ciao{padding-top:4px;font-size:24px}.tanti .gioco{flex-basis:clamp(200px,28vw,270px)}#box{padding-block:12px}.gioco{flex-basis:270px}.gioco b{padding:6px;font-size:19px}}
+@media(prefers-reduced-motion:reduce){.gioco{transition:none}}
+</style>
+</head>
+<body>
+<header id="barra" class="casa">
+  <button id="chiudi" aria-label="Torna al menu dei giochi" hidden><svg viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></g></svg></button>
+  <button id="indietro" hidden><svg viewBox="0 0 24 24"><path d="M20 12H5M11 5l-7 7 7 7"/></svg></button>
+  <h1 id="titolo">Scatola dei giochi</h1>
+  <span id="chi" hidden></span>
+  <button id="installa" aria-label="Installa l’app" title="Installa l’app" hidden><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button>
+  <button id="suono"></button>
+  <button id="schermo"></button>
+</header>
+<div id="menu">
+  <label id="ciao" for="pilota">Ciao, <input id="pilota" maxlength="10" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="come ti chiami?"></label>
+  <main id="box"></main>
+  <footer></footer>
+</div>
+<div id="campo" hidden></div>
+
+<script src="giochi.js"></script>
+<script>
+const $ = id => document.getElementById(id), KEY = 'garage-dei-giochi-1', giochi = new Map();
+let pilota = '', muto = false, telaio = null, aperto = '';
+try { pilota = localStorage.getItem(KEY) || ''; muto = localStorage.getItem(KEY + '-muto') === '1'; } catch (e) { }
+$('pilota').value = pilota;
+function salva(n) { pilota = String(n || '').trim().slice(0, 10); try { localStorage.setItem(KEY, pilota); } catch (e) { } targhetta(); saluta(); }
+function targhetta() { $('chi').textContent = pilota; $('chi').hidden = !aperto || !pilota; } // nei giochi il nome si legge soltanto: si scrive nel menu
+function saluta() { if (telaio) telaio.contentWindow.postMessage({ menuGiochi: 1, tipo: 'benvenuto', pilota, muto }, '*'); } // il gioco riceve nome e suoni
+$('pilota').oninput = e => salva(e.target.value);
+$('pilota').onkeydown = e => { if (e.key === 'Enter') { e.target.blur(); } };
+
+/* ===== Registro: ogni giochi/<cartella>/gioco.js chiama Menu.registra({...}) ===== */
+const Menu = { registra(info) { const id = document.currentScript && document.currentScript.dataset.id; if (id && info && info.nome) giochi.set(id, info); } };
+const carica = id => new Promise(ok => {
+  const s = document.createElement('script'); s.dataset.id = id; s.src = `giochi/${id}/gioco.js`;
+  s.onload = ok; s.onerror = () => { console.warn(`Gioco "${id}" saltato: manca giochi/${id}/gioco.js`); ok(); }; // un gioco rotto non blocca gli altri
+  document.head.append(s);
+});
+function chiaro(hex) { const n = parseInt(String(hex).slice(1), 16); return ((n >> 16) * 299 + (n >> 8 & 255) * 587 + (n & 255) * 114) / 1000 > 150; }
+const colore = g => /^#[0-9a-f]{6}$/i.test(g.colore) ? g.colore : '#ff7a1a';
+function tinta(el, g) { if (!g) { el.removeAttribute('style'); return; } const c = colore(g); el.style.setProperty('--c', c); el.style.setProperty('--t', chiaro(c) ? '#173a4a' : '#fff'); }
+function disegna() {
+  $('box').textContent = '';
+  for (const id of GIOCHI) {
+    const g = giochi.get(id); if (!g) continue;
+    const b = document.createElement('button'), t = document.createElement('b'), s = document.createElement('span');
+    b.className = 'gioco'; tinta(b, g);
+    t.textContent = g.nome;
+    if (g.copertina) { const m = new Image(); m.alt = ''; m.src = `giochi/${id}/${g.copertina}`; s.append(m); }
+    else s.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 3l15 9-15 9z"/></svg>';
+    b.append(s, t); b.onclick = () => { location.hash = id; }; $('box').append(b);
+  }
+  $('box').className = $('box').children.length > 2 ? 'tanti' : '';
+  if (!$('box').children.length) { const p = document.createElement('p'); p.id = 'avviso'; p.textContent = 'Nessun gioco trovato. Controlla l’elenco in giochi.js.'; $('box').append(p); }
+}
+
+/* ===== Aprire e chiudere: decide l'indirizzo (#cartella), così funziona anche il tasto Indietro ===== */
+function vai() {
+  const id = location.hash.slice(1), g = GIOCHI.includes(id) && giochi.get(id); if (id === aperto && (telaio || !id)) return;
+  if (telaio) { telaio.remove(); telaio = null; } // togliendolo si fermano anche i suoni
+  aperto = g ? id : ''; $('campo').hidden = !g; $('menu').hidden = !!g; $('chiudi').hidden = !g; $('indietro').hidden = true;
+  $('barra').classList.toggle('casa', !g); targhetta(); offri(); tinta($('barra'), g); $('titolo').textContent = document.title = g ? g.nome : 'Scatola dei giochi';
+  if (!g) return;
+  telaio = document.createElement('iframe'); telaio.title = g.nome; telaio.allow = 'autoplay; fullscreen'; telaio.src = `giochi/${id}/index.html`;
+  telaio.onload = () => { if (telaio) telaio.focus(); }; $('campo').append(telaio);
+}
+const esci = () => { location.hash = ''; }, alGioco = () => { if (telaio) telaio.focus(); }; // dopo un pulsante della barra i tasti tornano al gioco
+
+/* ===== Pulsanti della barra ===== */
+async function schermo() { try { const r = document.documentElement; if (document.fullscreenElement || document.webkitFullscreenElement) await (document.exitFullscreen || document.webkitExitFullscreen).call(document); else await (r.requestFullscreen || r.webkitRequestFullscreen).call(r); } catch (e) { } }
+function icone() {
+  const pieno = !!(document.fullscreenElement || document.webkitFullscreenElement), svg = d => `<svg viewBox="0 0 24 24">${d}</svg>`;
+  $('suono').innerHTML = svg('<path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/>' + (muto ? '<path d="m17 9 5 6m0-6-5 6"/>' : '<path d="M17 9q2 3 0 6M20 6q4 6 0 12"/>'));
+  $('suono').setAttribute('aria-label', muto ? 'Accendi i suoni' : 'Spegni i suoni');
+  $('schermo').innerHTML = svg(pieno ? '<path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/>' : '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>');
+  $('schermo').setAttribute('aria-label', pieno ? 'Esci da schermo intero' : 'Schermo intero');
+}
+$('schermo').hidden = !(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen); // su iPhone non esiste
+$('chiudi').onclick = esci; $('schermo').onclick = () => { schermo(); alGioco(); };
+$('indietro').onclick = () => { if (telaio) telaio.contentWindow.postMessage({ menuGiochi: 1, tipo: 'indietro' }, '*'); alGioco(); };
+$('suono').onclick = () => { muto = !muto; try { localStorage.setItem(KEY + '-muto', muto ? '1' : '0'); } catch (e) { } icone(); saluta(); alGioco(); };
+addEventListener('fullscreenchange', icone); addEventListener('webkitfullscreenchange', icone); addEventListener('hashchange', vai); icone();
+addEventListener('message', e => {
+  if (!telaio || e.source !== telaio.contentWindow || !e.data || e.data.menuGiochi !== 1) return;
+  const m = e.data;
+  if (m.tipo === 'pronto') saluta();
+  if (m.tipo === 'esci') esci();
+  if (m.tipo === 'schermo') schermo();
+  if (m.tipo === 'pilota') { salva(m.pilota); $('pilota').value = pilota; }
+  if (m.tipo === 'indietro') { $('indietro').hidden = !m.nome; $('indietro').setAttribute('aria-label', String(m.nome || '')); }
+});
+/* ===== App installabile: solo da https o localhost, con il doppio clic non succede nulla ===== */
+let invito = null;
+function offri() { $('installa').hidden = !invito || !!aperto; } // il pulsante c'è solo nel menu e se il browser lo permette
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); invito = e; offri(); });
+addEventListener('appinstalled', () => { invito = null; offri(); });
+$('installa').onclick = () => { if (invito) invito.prompt(); invito = null; offri(); };
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').then(r => { if (r.active) r.active.postMessage('aggiorna'); }).catch(e => console.warn('App non disponibile offline:', e));
+
+Promise.all(GIOCHI.map(carica)).then(() => { disegna(); vai(); });
+</script>
+</body>
+</html>

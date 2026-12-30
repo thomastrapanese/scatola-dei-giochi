@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Pesce Gnam</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&display=swap">
+</head>
+<body>
+<script src="../../shell/plugin.js"></script>
+<script src="../../shell/base.js"></script>
+<script>
+/* Una regola sola: il pesce grande mangia quello più piccolo. Ogni boccone vale +1, fino a 10. */
+
+/* ===== Cose facili da cambiare ===== */
+const INIZIO = 2, FINE = 10;   // numero di partenza e di arrivo
+const AIUTO = 5;               // secondi prima che la manina indichi il pesce giusto
+const raggio = n => 50 + 6.5 * n; // più il numero è grande, più il pesce è grande
+
+const { tondo, ovale, forma, linea, nota } = Base, INK = '#22304a', mosso = Base.calmo ? 0 : 1;
+const lim = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), dolce = t => t * t * (3 - 2 * t), caso = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const SCALA = [262, 294, 330, 349, 392, 440, 494, 523, 587, 659];
+const TINTE = [['#ff7aa8', '#d94d80'], ['#8ed14f', '#5da32a'], ['#ff8a5c', '#d95f33'], ['#b58af5', '#8557cf']];
+
+/* ===== Stato ===== */
+let T = 0, modo = 'entra', mt = 0, io = INIZIO, taglia = INIZIO, altri = [], preso = -1, sel = -1, mostra = true, bolle = [], finito = false, gonfio = 0;
+const vai = m => { modo = m; mt = 0; };
+function nuovi() { // sempre uno più piccolo e uno più grande di me
+  const facile = io < 5, k = caso(0, 3), piccolo = { n: caso(facile ? 1 : 2, io - 1), t: TINTE[k] }, grande = { n: Math.min(FINE, io + (facile ? caso(3, 4) : caso(1, 3))), t: TINTE[(k + 1) % 4] };
+  altri = Math.random() < .5 ? [piccolo, grande] : [grande, piccolo]; preso = sel = -1; vai('entra');
+}
+function daCapo() { io = taglia = INIZIO; mostra = true; finito = false; Base.passi(0, FINE - INIZIO); nuovi(); }
+const giusto = () => altri.findIndex(a => a.n < io);
+function tocca(i) {
+  if (modo !== 'gioca' || !altri[i] || altri[i].no) return;
+  preso = i; mostra = false; if (altri[i].n < io) { vai('mangia'); nota(330, .3, 0, 'sine', .16, 660); } else { vai('boing'); nota(300, .3, 0, 'sine', .14, 380); }
+}
+function spruzza(x, y, n) { for (let i = 0; i < n; i++) bolle.push({ x: x + Math.random() * 60 - 30, y: y + Math.random() * 40 - 20, r: 4 + Math.random() * 10, v: 90 + Math.random() * 130, l: 1 }); }
+function passo(dt) {
+  T += dt; mt += dt; taglia += (io - taglia) * Math.min(1, dt * 6); gonfio = Math.max(0, gonfio - dt * 1.5);
+  for (const b of bolle) { b.y -= b.v * dt; b.l -= dt * .8; } bolle = bolle.filter(b => b.l > 0);
+  if (modo === 'entra' && mt > .9) vai('gioca');
+  if (modo === 'gioca' && mostra && mt > 2.6) tocca(giusto()); // la prima mossa la fa vedere la manina
+  if (modo === 'mangia' && mt > .55 && !altri[preso].via) { altri[preso].via = 1; const [x, y] = posto(preso); spruzza(x, y, 12); nota(170, .16, 0, 'square', .07, 90); }
+  if (modo === 'mangia' && mt > 1.15) { io++; gonfio = 1; Base.passi(io - INIZIO, FINE - INIZIO); [0, .1].forEach((a, i) => nota(SCALA[io - 1] * (i ? 1.5 : 1), .3, a)); vai('cresce'); }
+  if (modo === 'cresce' && mt > 1.3) { if (io < FINE) nuovi(); else { vai('festa'); Base.fanfara(); } }
+  if (modo === 'boing') { if (mt > .5 && !altri[preso].no) { altri[preso].no = 1; nota(140, .3, 0, 'triangle', .22, 80); } if (mt > 1.4) { preso = -1; vai('gioca'); mt = AIUTO - 1.5; } }
+  if (modo === 'festa') { if (Math.random() < dt * 8) spruzza(Math.random() * Base.w, Base.h, 1); if (mt > 1.8 && !finito) { finito = true; Base.fine(daCapo); } }
+}
+
+/* ===== Posizioni ===== */
+const col = () => Base.h > Base.w * 1.1, campo = () => Base.h - Base.alto;
+const casa = () => col() ? [Base.w * .46, Base.alto + campo() * .8] : [Math.max(160, Base.w * .22), Base.alto + campo() * .5];
+const posto = i => col() ? [Base.w * (i ? .62 : .4), Base.alto + campo() * (i ? .47 : .16)] : [Base.w * (i ? .8 : .6), Base.alto + campo() * (i ? .74 : .25)];
+
+/* ===== Disegni ===== */
+function pesce(c, x, y, n, r, tinta, o = {}) { // verso: 1 guarda a destra, -1 a sinistra
+  const [a, b] = tinta, v = o.verso || 1, m = o.bocca || 0, coda = Math.sin(T * (o.veloce ? 22 : 6) + x) * .22 * mosso; c.save(); c.translate(x, y); c.save(); c.scale(v * r / 100, r / 100);
+  c.save(); c.translate(-98, 0); c.rotate(coda); forma(c, 'M10 0C-30-20-46-62-74-56-84-30-62-16-62 0-62 16-84 30-74 56-46 62-30 20 10 0Z', b); c.restore();
+  forma(c, 'M-46-74Q-20-128 34-112 22-92 36-74Z', b); forma(c, 'M-20 78Q-30 116 14 112 10 96 22 78Z', b); ovale(c, 0, 0, 116, 92, a); ovale(c, 0, 34, 88, 50, '#ffffff38');
+  if (o.io) for (const [q, h] of [[-14, 26], [4, 34], [22, 24]]) linea(c, `M4-88Q${q}-${98 + h / 2} ${q * 1.6}-${92 + h}`, '#e0457b', 9);
+  if (m > .05) { forma(c, `M122 ${-8 - m * 34}Q${64 - m * 14} 18 ${108} ${26 + m * 34}Q132 14 122 ${-8 - m * 34}Z`, '#5a1238'); } else linea(c, o.triste ? 'M84 34Q94 24 106 30' : 'M80 22Q94 38 108 22', INK, 6);
+  tondo(c, 62, -32, 24, '#fff'); if (T % 3.7 < .12) linea(c, 'M46-32H78', INK, 6); else { tondo(c, 69, -30, 13, INK); tondo(c, 74, -35, 5, '#fff'); } ovale(c, 52, 8, 12, 8, '#ff5c8a70'); c.restore();
+  const s = r / 100; c.font = `800 ${r * 1.02}px "Baloo 2","Arial Rounded MT Bold",system-ui,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round'; c.lineWidth = r * .16; c.strokeStyle = INK; const nx = -v * 24 * s; c.strokeText(n, nx, 22 * s); c.fillStyle = '#fff'; c.fillText(n, nx, 22 * s);
+  const p = Math.max(5, r * .066), d = p * 2.5; for (let i = 0; i < n; i++) { const riga = Math.floor(i / 5), q = Math.min(5, n - riga * 5); tondo(c, nx + (i % 5 - (q - 1) / 2) * d, 46 * s + riga * d, p, INK); tondo(c, nx + (i % 5 - (q - 1) / 2) * d, 46 * s + riga * d, p * .68, '#ffe36b'); }
+  c.restore();
+}
+function mare(c) {
+  const w = Base.w, h = Base.h, g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#6fd3ee'); g.addColorStop(1, '#1f7fc0'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+  for (let i = 0; i < 4; i++) { const x = w * (i * .28 + .06); c.fillStyle = '#ffffff16'; c.beginPath(); c.moveTo(x, 0); c.lineTo(x + 70, 0); c.lineTo(x - 60, h); c.lineTo(x - 210, h); c.fill(); }
+  ovale(c, w * .25, h + 24, w * .5, 62, '#f3d596'); ovale(c, w * .8, h + 30, w * .5, 76, '#eac880');
+  for (let i = 0; i < 6; i++) { const x = w * (.04 + i * .19), s = Math.sin(T * 1.4 + i) * 12 * mosso, a = 50 + (i * 37) % 50; linea(c, `M${x} ${h - 14}Q${x - 16} ${h - a / 2} ${x + s} ${h - a}M${x + 15} ${h - 14}Q${x + 30} ${h - a / 3} ${x + 18 + s} ${h - a * .7}`, i % 2 ? '#2fa87a' : '#3cbf8b', 10); }
+}
+function disegna(c) {
+  mare(c); const [hx, hy] = casa(), r = raggio(taglia) * (1 + Math.sin(gonfio * Math.PI) * .16), dondola = Math.sin(T * 2) * 5 * mosso; let x = hx, y = hy, bocca = 0, triste = false, verso = 1;
+  if (modo === 'festa') { const k = dolce(lim(mt)); x += (Base.w / 2 + 20 - x) * k; y += (Base.alto + campo() * .5 - y) * k - Math.abs(Math.sin(mt * 5)) * 22 * mosso; pesce(c, x, y, io, r * 1.25, ['#ffcf2e', '#e8743b'], { io: 1, bocca: .5 }); c.save(); c.translate(x - 6, y - r * 1.38); c.scale(1.15, 1.15); forma(c, 'M-48 12L-56-40-26-14 0-54 26-14 56-40 48 12Z', '#fff3b0'); forma(c, 'M-42 8L-48-26-24-4 0-40 24-4 48-26 42 8Z', '#ffb52e'); c.restore(); }
+  altri.forEach((a, i) => {
+    if (a.via || modo === 'cresce' || modo === 'festa') return; let [ax, ay] = posto(i), q = raggio(a.n); const e = modo === 'entra' ? 1 - dolce(lim(mt / .8)) : 0; ax += e * Base.w * .6; ay += Math.sin(T * 2.2 + i * 2) * 6 * mosso;
+    if (modo === 'boing' && preso === i) q *= 1 + Math.sin(lim((mt - .3) / .7) * Math.PI) * .2;
+    const aiuto = modo === 'gioca' && (mostra || mt > AIUTO) && i === giusto(); if (aiuto) ax += Math.sin(T * 12) * 5 * mosso;
+    if (sel === i) { ovale(c, ax, ay, q * 1.4, q * 1.2, '#ffffff70'); } c.save(); c.globalAlpha = a.no && modo !== 'boing' ? .4 : 1; pesce(c, ax, ay, a.n, q, a.t, { verso: -1, triste: modo === 'mangia' && preso === i && mt < .55, bocca: modo === 'boing' && preso === i ? .7 : 0 }); c.restore();
+  });
+  if (modo !== 'festa') {
+    if (modo === 'mangia' || modo === 'boing') { // nuota fino all'altro pesce, poi torna a casa
+      const [ax, ay] = posto(preso), via = Math.hypot(ax - hx, ay - hy), stop = modo === 'boing' ? raggio(altri[preso].n) * 1.2 + r * 1.1 : r * .85, k = Math.max(0, 1 - stop / via), u = mt < .55 ? dolce(mt / .55) : 1 - dolce(lim((mt - .55) / .55));
+      x += (ax - hx) * k * u; y += (ay - hy) * k * u; bocca = modo === 'mangia' ? (mt < .58 ? lim(mt * 4) : .5 + Math.sin(mt * 26) * .4) : mt < .5 ? .5 : 0; triste = modo === 'boing' && mt > .5;
+    } else if (modo === 'gioca') bocca = .25 + Math.sin(T * 5) * .2;
+    pesce(c, x, y + dondola, io, r, ['#ffcf2e', '#e8743b'], { io: 1, bocca, triste, verso, veloce: modo === 'mangia' });
+    if (gonfio > 0) { c.save(); c.globalAlpha = lim(gonfio * 2); c.font = '800 74px "Baloo 2","Arial Rounded MT Bold",system-ui,sans-serif'; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = 13; c.strokeStyle = INK; const py = y - r * 1.25 - (1 - gonfio) * 40; c.strokeText('+1', x + r * .9, py); c.fillStyle = '#ffe36b'; c.fillText('+1', x + r * .9, py); c.restore(); }
+  }
+  for (const b of bolle) { c.globalAlpha = lim(b.l) * .8; tondo(c, b.x, b.y, b.r, '#ffffff90'); tondo(c, b.x - b.r * .3, b.y - b.r * .3, b.r * .3, '#fff'); } c.globalAlpha = 1;
+  if (modo === 'gioca' && (mostra || mt > AIUTO)) { const [ax, ay] = posto(giusto()), k = mostra ? dolce(lim(mt / 1.5)) : 1, giu = mostra ? (mt > 1.9 && mt < 2.3 ? 0 : 16) : Math.abs(Math.sin(T * 4)) * 16; if (mostra && mt > 2.2) { c.strokeStyle = '#fff'; c.lineWidth = 7; c.beginPath(); c.arc(ax, ay, 20 + (mt - 2.2) * 160, 0, 7); c.stroke(); } Base.mano(c, ax + 16 + (1 - k) * 90, ay + raggio(altri[giusto()].n) * .72 + giu + (1 - k) * 170); }
+}
+
+/* ===== Comandi ===== */
+Base.avvia({ titolo: 'Pesce Gnam', passo, disegna });
+Base.canvas.addEventListener('pointerdown', e => { e.preventDefault(); const [x, y] = Base.punto(e); sel = -1; tocca(altri.findIndex((a, i) => { const [q, z] = posto(i); return Math.hypot(x - q, y - z) < raggio(a.n) * 1.15 + 26; })); });
+addEventListener('keydown', e => {
+  if (e.repeat || e.target.tagName === 'BUTTON' || e.ctrlKey || e.metaKey) return; if (e.key === ' ' || /^(Arrow|Enter)/.test(e.key)) e.preventDefault(); if (modo !== 'gioca') return;
+  if (/^Arrow/.test(e.key)) sel = sel < 0 ? 0 : 1 - sel; else if ((e.key === ' ' || e.key === 'Enter') && sel >= 0) { const i = sel; sel = -1; tocca(i); }
+});
+daCapo();
+</script>
+</body>
+</html>
