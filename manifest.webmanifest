@@ -6,7 +6,7 @@
   "lang": "it",
   "start_url": "./",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
   "background_color": "#1595a3",
   "theme_color": "#1595a3",
   "categories": ["games", "kids"],

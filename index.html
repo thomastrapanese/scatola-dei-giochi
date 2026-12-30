@@ -122,7 +122,8 @@ function icone() {
   $('schermo').innerHTML = svg(pieno ? '<path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/>' : '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>');
   $('schermo').setAttribute('aria-label', pieno ? 'Esci da schermo intero' : 'Schermo intero');
 }
-$('schermo').hidden = !(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen); // su iPhone non esiste
+const installata = navigator.standalone === true || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches, tocco = matchMedia('(hover: none) and (pointer: coarse)').matches;
+$('schermo').hidden = (installata && tocco) || !(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen); // l'app su telefoni e tablet è già a tutto schermo; su iPhone il comando non esiste
 $('chiudi').onclick = esci; $('schermo').onclick = () => { schermo(); alGioco(); };
 $('indietro').onclick = () => { if (telaio) telaio.contentWindow.postMessage({ menuGiochi: 1, tipo: 'indietro' }, '*'); alGioco(); };
 $('suono').onclick = () => { muto = !muto; try { localStorage.setItem(KEY + '-muto', muto ? '1' : '0'); } catch (e) { } icone(); saluta(); alGioco(); };

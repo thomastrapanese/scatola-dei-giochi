@@ -38,4 +38,6 @@ Serve un indirizzo `https://` (o `localhost`): con il doppio clic i giochi funzi
 - **iPhone e iPad:** in Safari, Condividi → Aggiungi alla schermata Home.
 - **Mac con Safari:** File → Aggiungi al Dock.
 
+Installata su telefoni e tablet si apre già a tutto schermo, quindi lì il pulsante dello schermo intero non compare.
+
 Dopo la prima apertura con internet funziona anche senza rete. I giochi nuovi si aggiungono da soli: basta `giochi.js`.
