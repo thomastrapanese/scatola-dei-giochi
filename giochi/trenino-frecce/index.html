@@ -16,7 +16,7 @@
 const MOSSA = .6;      // secondi per ogni casella
 const AIUTO = 8;       // secondi di pausa prima che la manina suggerisca
 const VAGONI = 8;      // frecce al massimo in un treno
-// T treno, S stazione, A animale da caricare, # albero, ~ laghetto, M mucca, . prato
+// T treno, S stazione, A animale da caricare, # albero, ~ laghetto, M mucca nel recinto (non si passa), . prato
 const LIVELLI = [
   ['T.S'],
   ['S..T'],
@@ -68,6 +68,13 @@ function strada(l, x, y, presi) { // le mosse più corte fino alla stazione, pas
   }
   return null;
 }
+function semplice(l) { // vero se si arriva senza ripassare da una casella né attraversare la stazione: altrimenti sembra impossibile
+  let [x, y] = l.via; const visti = new Set([l.via.join()]), s = strada(l, x, y, 0);
+  return !!s && s.every((d, i) => {
+    x += DX[d]; y += DY[d]; const k = [x, y].join(), nuova = !visti.has(k); visti.add(k);
+    return nuova && (i === s.length - 1 || k !== l.meta.join());
+  });
+}
 function inventa(n) { // dal secondo giro i livelli sono sempre nuovi, via via più lunghi
   const lungo = 3 + Math.min(3, n / 3 | 0);
   for (let prove = 0; prove < 3000; prove++) {
@@ -75,7 +82,7 @@ function inventa(n) { // dal secondo giro i livelli sono sempre nuovi, via via p
     const pezzi = ['T', 'S', ...mescola(['#', '~', 'M']).slice(0, 1 + n % 3), ...(n > 2 ? ['A'] : []), ...(n > 7 ? ['A'] : [])];
     pezzi.forEach((p, i) => { celle[posti[i]] = p; });
     const l = leggi([0, 1, 2].map(r => celle.slice(r * col, r * col + col).join('')));
-    if (l.minimo === lungo) return l;
+    if (l.minimo === lungo && semplice(l)) return l;
   }
   return leggi(LIVELLI[n]);
 }
@@ -200,7 +207,12 @@ function laghetto(c) {
   ovale(c, 0, 3, 43, 34, '#3d9a4a'); ovale(c, 0, 0, 42, 33, '#eadca0'); ovale(c, 0, 1, 36, 27, '#3aa7e8');
   linea(c, 'M-22-4q6-5 12 0t12 0M-6 10q6-5 12 0t12 0', '#ffffff90', 3.5);
 }
-function mucca(c) { ovale(c, 0, 37, 30, 7, '#00000022'); muso(c, 'mucca', 0, -2 - salto(2) * 3, 82); }
+function mucca(c) { // chiusa nel recinto e ferma: è un ostacolo, non un passeggero che saluta
+  const asse = (y, h) => rett(c, -45, y, 90, h, 4, '#a8683a'), palo = (x, y, h) => rett(c, x - 5, y, 10, h, 4, '#7d4a28');
+  rett(c, -44, -40, 88, 82, 8, '#7fbf5a'); asse(-36, 8); for (const x of [-40, 40]) palo(x, -44, 86);
+  muso(c, 'mucca', 0, -5, 62);
+  asse(14, 9); asse(29, 9); for (const x of [-40, -13, 13, 40]) palo(x, 7, 37);
+}
 function stazione(c) {
   rett(c, -45, 28, 90, 15, 5, '#b9a98a'); rett(c, -32, -14, 64, 44, 4, '#fff3da');
   forma(c, 'M-42-12L0-44 42-12Z', '#e8432e'); rett(c, -9, 4, 18, 26, 4, '#8a5530');
