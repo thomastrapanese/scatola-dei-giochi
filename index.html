@@ -101,6 +101,17 @@ function disegna() {
   if (!$('box').children.length) { const p = document.createElement('p'); p.id = 'avviso'; p.textContent = 'Nessun gioco trovato. Controlla l’elenco in giochi.js.'; $('box').append(p); }
 }
 
+/* ===== Statistiche senza cookie (Umami): partono solo l'accesso e la cartella del gioco aperto, mai il nome del bambino ===== */
+const UMAMI = '84c07225-f9de-409e-89c2-d1635b1b7c75'; // il Website ID (non è segreto); vuoto = spente
+const RACCOLTA = 'https://gateway.umami.is/api/send';
+const SITO = 'thomastrapanese.github.io'; // si conta solo qui: non con il doppio clic, in prova su localhost o nelle copie di altri
+function conta(url, title) {
+  if (!UMAMI || location.hostname !== SITO) return;
+  fetch(RACCOLTA, { method: 'POST', keepalive: true, credentials: 'omit', referrerPolicy: 'no-referrer',
+    headers: { 'Content-Type': 'application/json', 'x-umami-website-id': UMAMI, 'x-umami-hostname': SITO },
+    body: JSON.stringify({ type: 'event', payload: { website: UMAMI, hostname: SITO, url, title } }) }).catch(() => { }); // senza rete si gioca lo stesso
+}
+
 /* ===== Aprire e chiudere: decide l'indirizzo (#cartella), così funziona anche il tasto Indietro ===== */
 function vai() {
   const id = location.hash.slice(1), g = GIOCHI.includes(id) && giochi.get(id); if (id === aperto && (telaio || !id)) return;
@@ -108,6 +119,7 @@ function vai() {
   aperto = g ? id : ''; $('campo').hidden = !g; $('menu').hidden = !!g; $('chiudi').hidden = !g; $('indietro').hidden = true;
   $('barra').classList.toggle('casa', !g); targhetta(); offri(); tinta($('barra'), g); $('titolo').textContent = document.title = g ? g.nome : 'Scatola dei giochi';
   if (!g) return;
+  conta('/gioco/' + id, g.nome);
   telaio = document.createElement('iframe'); telaio.title = g.nome; telaio.allow = 'autoplay; fullscreen'; telaio.src = `giochi/${id}/index.html`;
   telaio.onload = () => { if (telaio) telaio.focus(); }; $('campo').append(telaio);
 }
@@ -145,7 +157,7 @@ addEventListener('appinstalled', () => { invito = null; offri(); });
 $('installa').onclick = () => { if (invito) invito.prompt(); invito = null; offri(); };
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').then(r => { if (r.active) r.active.postMessage('aggiorna'); }).catch(e => console.warn('App non disponibile offline:', e));
 
-Promise.all(GIOCHI.map(carica)).then(() => { disegna(); vai(); });
+Promise.all(GIOCHI.map(carica)).then(() => { disegna(); conta('/accesso', 'Accesso alla scatola'); vai(); });
 </script>
 </body>
 </html>

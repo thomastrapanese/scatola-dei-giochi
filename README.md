@@ -16,7 +16,7 @@ Ogni gioco è una cartella indipendente dentro `giochi/`. Copia `giochi/_modello
 
 ## Privacy
 
-Il nome del bambino resta sul dispositivo e non viene inviato a nessuno. I caratteri delle scritte si scaricano da Google Fonts.
+Il nome del bambino resta sul dispositivo e non viene inviato a nessuno. Il sito pubblico può contare, con [Umami](https://umami.is) e senza cookie, gli accessi e i giochi aperti. Umami riceve anche l'indirizzo IP e il tipo di browser, come ogni sito che si visita, e ne ricava la zona geografica approssimativa e il tipo di dispositivo. Aprendo i file sul proprio computer non si conta nulla. I caratteri delle scritte si scaricano da Google Fonts.
 
 ## Licenza
 
