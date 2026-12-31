@@ -15,6 +15,7 @@
 /* ===== Cose facili da cambiare ===== */
 const MOSSA = .6;      // secondi per ogni casella
 const AIUTO = 8;       // secondi di pausa prima che la manina suggerisca
+const AIUTO_NUOVO = 1.5; // lo stesso, nei livelli dove compare qualcosa di mai visto (e nel primo)
 const VAGONI = 8;      // frecce al massimo in un treno
 // T treno, S stazione, A animale da caricare, # albero, ~ laghetto, M mucca nel recinto (non si passa), . prato
 const LIVELLI = [
@@ -25,6 +26,7 @@ const LIVELLI = [
   ['S..', '...', '..T'],
   ['T#S', '...'],
   ['T.M.', '..M.', '...S'],
+  ['TA.S'],
   ['A...', 'T..S'],
   ['..A', 'T#.', '..S'],
   ['A.#.', 'T.A.', '...S'],
@@ -68,6 +70,7 @@ function strada(l, x, y, presi) { // le mosse più corte fino alla stazione, pas
   }
   return null;
 }
+const novita = n => !n || [...LIVELLI[n].join('')].some(k => !LIVELLI.slice(0, n).join('').includes(k)); // il livello mostra una cosa nuova?
 function semplice(l) { // vero se si arriva senza ripassare da una casella né attraversare la stazione: altrimenti sembra impossibile
   let [x, y] = l.via; const visti = new Set([l.via.join()]), s = strada(l, x, y, 0);
   return !!s && s.every((d, i) => {
@@ -237,6 +240,16 @@ function nuvoletta(c, chi) {
   tondo(c, 20, -36, 5, '#fff'); tondo(c, 30, -48, 8, '#fff'); ovale(c, 44, -78, 36, 29, '#fff');
   if (chi) muso(c, chi, 44, -78, 48); else { linea(c, 'M34-87Q35-97 45-97 55-96 54-87 53-80 44-76V-71', INK, 6); tondo(c, 44, -61, 4, INK); }
 }
+function chiede(c, chi) { // l'animale da caricare pensa al trenino: vuole salire
+  ovale(c, -9, 40, 22, 5, '#00000022'); muso(c, chi, -9, 11 - salto(4) * 5, 58);
+  tondo(c, 11, -9, 3.5, '#fff'); ovale(c, 21, -27, 25, 19, '#fff'); dove(c, 21, -27, .5, () => locomotiva(c));
+}
+function attesi(c) { // la stazione aspetta i suoi passeggeri: chi è già sul treno ha la spunta verde
+  L.animali.forEach((n, i) => dove(c, i ? -29 : 29, -29, 1, () => {
+    const su = presi >> i & 1; tondo(c, 0, 0, 20, su ? '#22b455' : '#fff'); tondo(c, 0, 0, 17, '#fff'); muso(c, n.chi, 0, 0, 30);
+    if (su) { tondo(c, 13, 13, 9, '#22b455'); linea(c, 'M8 13L12 17 18 9', '#fff', 3.5); }
+  }));
+}
 function mappa(c) {
   c.save(); c.translate(gx, gy); rett(c, -10, -4, Q * L.col + 20, Q * L.rig + 22, 24, '#3f8a45'); rett(c, -10, -10, Q * L.col + 20, Q * L.rig + 20, 24, '#fff3da');
   for (let v = 0; v < L.rig; v++) for (let u = 0; u < L.col; u++) rett(c, u * Q + 3, v * Q + 3, Q - 6, Q - 6, 14, (u + v) % 2 ? '#a5dc7c' : '#b7e58f');
@@ -244,8 +257,8 @@ function mappa(c) {
   const s = Q / 100, in_ = (u, v, fai) => dove(c, (u + .5) * Q, (v + .5) * Q, s, fai);
   L.righe.forEach((r, v) => [...r].forEach((p, u) => { const f = { '#': albero, '~': laghetto, M: mucca }[p]; if (f) in_(u, v, () => f(c)); }));
   const casa = modo === 'arrivo' || modo === 'fine'; // all'arrivo la stazione si sposta un po' in su, così si vede il treno
-  in_(L.meta[0], L.meta[1] - (casa ? .3 * Math.min(1, mt * 3) : 0), () => { if (casa) c.scale(.8, .8); stazione(c); });
-  L.animali.forEach((n, i) => { if (!(presi >> i & 1)) in_(n.x, n.y, () => { ovale(c, 0, 34, 24, 6, '#00000022'); muso(c, n.chi, 0, -2 - salto(4) * 7, 68); }); });
+  in_(L.meta[0], L.meta[1] - (casa ? .3 * Math.min(1, mt * 3) : 0), () => { if (casa) c.scale(.8, .8); stazione(c); if (!casa) attesi(c); });
+  L.animali.forEach((n, i) => { if (!(presi >> i & 1)) in_(n.x, n.y, () => chiede(c, n.chi)); });
   let m = 0; const bordo = L.animali.filter((_, i) => presi >> i & 1);
   for (const n of bordo) { m += m ? .5 : .62; const [u, v, g] = dietro(m); in_(u, v, () => vagoncino(c, n.chi, g)); }
   in_(...a, () => { c.save(); if (modo === 'pensa') { const e = Math.min(1, .4 + mt * 3); c.scale(e, e); } c.rotate(ang); locomotiva(c); c.restore(); });
@@ -289,7 +302,7 @@ function comandi(c, aiuto) {
   }
 }
 function indica() { // dove punta la manina, dopo un po' che nessuno tocca
-  if (modo !== 'pensa' || fermo < (giro || liv ? AIUTO : 1.5)) return null;
+  if (modo !== 'pensa' || fermo < (!giro && novita(liv) ? AIUTO_NUOVO : AIUTO)) return null;
   const s = suggerimento(); if (s.vagone != null) { const [a, b] = vagone(s.vagone); return { x: a, y: b }; }
   const n = s.via ? 'via' : s.togli ? 'togli' : 'f' + s.freccia, t = tasti.find(q => q.n === n); return { t, x: t.x, y: t.y };
 }
