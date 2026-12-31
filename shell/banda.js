@@ -1,4 +1,4 @@
-/* La Banda delle Ruote: i personaggi condivisi. Va caricato dopo animali.js.
+/* La Banda dei Giochi: i personaggi condivisi. Va caricato dopo animali.js.
      BANDA.chi.gatto           la scheda: nome, ruolo, colore, numero, macchina, aereo, strumento, piatto,
                                pizza (ingredienti), gelato (palline dall'alto), colorePreferito, adora, paura, dice
      BANDA.figura('gatto')     disegno intero (SVG)       BANDA.testa('gatto')   solo la testa, in un quadrato 100x100

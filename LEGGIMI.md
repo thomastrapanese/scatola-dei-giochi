@@ -25,7 +25,7 @@ Il collegamento è facoltativo. Con `<script src="../../shell/plugin.js"></scrip
 
 Per un gioco disegnato su canvas c'è anche `shell/base.js`: suoni, misure e festa finale già pronti. Lo usano tutti i giochi tranne `brum-brum`, `gran-premio` e `memory-animali`. In `shell/animali.js` ci sono i dodici animali già disegnati, in `shell/banda.js` i personaggi (vedi sotto).
 
-## I personaggi: la Banda delle Ruote
+## I personaggi: la Banda dei Giochi
 
 I giochi nuovi usano gli stessi dodici amici, definiti in `shell/banda.js`: nome, ruolo, numero, colore, macchinina, aereo, strumento, piatto, pizza, gelato, passioni, paure e motto. Per cambiare un personaggio si modifica solo quel file. Per vederli tutti apri `personaggi.html`.
 

@@ -28,7 +28,7 @@ Plain HTML/CSS/JS: no build, dependencies, linter or tests. `index.html` is open
 
 To add a game, follow `LEGGIMI.md` (copy `giochi/_modello`) and use the shared characters (below).
 
-## Characters: La Banda delle Ruote
+## Characters: La Banda dei Giochi
 
 **New games must take their characters from `shell/banda.js`.** It is the single source for who they are and how they look; its header comment documents the API, and `LEGGIMI.md` has a usage example.
 
