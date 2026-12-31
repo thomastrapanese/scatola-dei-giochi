@@ -25,4 +25,7 @@ const GIOCHI = [
   'bolle-forme',
   'ombre-misteriose',
   'razzo-pianeti',
+  'slittino',
+  'acchiappa-borbotto',
+  'piovono-gelati',
 ];

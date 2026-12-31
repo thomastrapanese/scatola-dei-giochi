@@ -47,7 +47,7 @@ To add a game, follow `LEGGIMI.md` (copy `giochi/_modello`) and use the shared c
 `personaggi.html` (not in the menu) is the illustrated sheet of the cast for the adult. It reads `banda.js` live, except the car and most instrument pictures, which are embedded images to regenerate if `macchina` or `strumento` changes.
 
 The animal games use the cast. Not converted, on purpose or because the user has yet to decide: `gran-premio` (its own teams), `brum-brum`'s cars, the missing musicians in `orchestra-animali`, and the games without these animals (`segui-stellina`, `colora-magico`, `pesce-gnam`, `bruco-goloso`, `mio-giardino`, `ombre-misteriose`). Ask before changing those.
-- Fixed roles in the games: Bruno is the doctor in `dottor-orsetto` (drawn there by hand so he can blink and wave: keep his look in step with `BANDA.chi.orso`); Fiocco is the cook in `pizzeria-pazza` (clients order their own `ingredienti`) and Ondina's opponent in `foca-boing`; Tobia drives the crane in `torre-pazza`; Borbotto flies every enemy in `aeroplanini`; Briciola is the last chick in `coccode`.
+- Fixed roles in the games: Bruno is the doctor in `dottor-orsetto` (drawn there by hand so he can blink and wave: keep his look in step with `BANDA.chi.orso`); Fiocco is the cook in `pizzeria-pazza` (clients order their own `ingredienti`) and Ondina's opponent in `foca-boing`; Tobia drives the crane in `torre-pazza`; Borbotto flies every enemy in `aeroplanini`; Briciola is the last chick in `coccode`; Zenzero drives and Briciola hides in the last snowman in `slittino`; Fiocco catches the scoops (each friend's own `palline`) in `piovono-gelati`; Borbotto is tickled until he smiles in `acchiappa-borbotto`.
 
 ## Installable app (PWA)
 

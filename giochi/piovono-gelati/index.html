@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Piovono Gelati</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="../../shell/caratteri/baloo-2.css">
+</head>
+<body>
+<script src="../../shell/plugin.js"></script>
+<script src="../../shell/base.js"></script>
+<script src="../../shell/animali.js"></script>
+<script src="../../shell/banda.js"></script>
+<script>
+/* Fiocco segue il dito e prende al volo le palline che un amico ha chiesto (i gusti di BANDA.chi[…].palline).
+   Quelle sbagliate rimbalzano via, quelle mancate fanno "splat": non si perde niente. Alla fine un gelato altissimo, con tutti i gusti. */
+
+/* ===== Cose facili da cambiare ===== */
+const ORDINI = [2, 3, 3, 4, 5];  // quante palline vuole ogni amico
+const TORRE = 14;                // palline del gelato finale
+const CADE = 185;                // velocità delle palline
+const OGNI = .95;                // secondi tra una pallina e l'altra
+const GIUSTE = .6;               // quante sono del colore chiesto (1 = tutte)
+const PRESA = 68;                // quanto è largo il cono, per chi gioca
+
+const { tondo, ovale, forma, linea, nota, calmo } = Base, INK = '#22304a', R = 32, ALTA = 36;
+const caso = i => { const s = Math.sin(i * 127.1 + 9) * 43758.5; return s - Math.floor(s); }, tra = (a, x, b) => Math.max(a, Math.min(b, x));
+const FIGURE = Object.fromEntries(Object.keys(BANDA.chi).map(k => [k, BANDA.foto(BANDA.figura(k), 320)])), GELATI = Object.fromEntries(Object.keys(BANDA.chi).map(k => [k, BANDA.foto(BANDA.gelato(k), 200)]));
+const FIOCCO = BANDA.foto(BANDA.figura('pinguino').replace(/<ellipse cx="114" cy="140"[^>]*>/, ''), 360); // il braccio che regge il cono lo disegniamo noi
+const SERIO = BANDA.foto(BANDA.borbotto(false), 340), FELICE = BANDA.foto(BANDA.borbotto(true), 340);
+const GUSTI = [...new Set(Object.values(BANDA.chi).flatMap(a => a.palline))], LIMONE = BANDA.chi.pulcino.palline[0];
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), lontani = (a, b) => { const p = rgb(a), q = rgb(b); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) > 105; }; // le palline sbagliate devono avere un colore ben diverso
+
+/* ===== Stato ===== */
+let T = 0, modo = 'arriva', tModo = 0, giro = 0, clienti = [], vuole = [], pila = [], palle = [], macchie = [], pezzi = [], x = 300, meta = 300, vx = 0, piega = 0, cam = 0, attesa = 0, n = 0, colpo = 0, ultimaX = 0, borb = null, toccato = false, premuto = false, tasti = new Set();
+let G = 560, dritto = false, X0 = 130, X1 = 500, CX = 700, CY = 400;
+function misura() {
+  dritto = Base.h > Base.w; G = Base.h - (dritto ? 70 : 34); X0 = 128; X1 = dritto ? Base.w - 56 : Base.w - 250; x = tra(X0, x, X1); meta = tra(X0, meta, X1);
+  CX = dritto ? 110 : Base.w - 105; CY = dritto ? Base.alto + 190 : G - 60; // dove sta l'amico: su una nuvoletta in verticale, sulla collina in orizzontale
+}
+const finale = () => giro >= ORDINI.length, quota = () => G - 140 + 16 - pila.length * ALTA; // centro della prossima pallina
+function ordina() { const k = clienti[giro]; if (finale()) { vuole = []; return; } const p = [...BANDA.chi[k].palline].reverse(); vuole = Array.from({ length: ORDINI[giro] }, (_, i) => p[i % p.length]); }
+function nuovo() {
+  const altri = ['coniglio', 'panda', 'rana', 'foca', 'cane', 'maiale', 'leone', 'orso'].sort(() => Math.random() - .5);
+  clienti = ['gatto', 'elefante', ...altri.slice(0, ORDINI.length - 2), 'pulcino']; giro = 0; pila = []; palle = []; macchie = []; pezzi = []; borb = null; cam = 0; n = 0; attesa = .3; modo = 'arriva'; tModo = 0; x = meta = (X0 + X1) / 2; ordina(); Base.passi(0, clienti.length);
+}
+
+/* ===== Gioco ===== */
+function lancia() {
+  n++; let px; do px = X0 + Math.random() * (X1 - X0); while (Math.abs(px - ultimaX) < 70); ultimaX = px;
+  let c; if (finale()) c = pila.length === TORRE - 1 ? LIMONE : GUSTI[Math.random() * GUSTI.length | 0]; // l'ultima pallina è quella di Briciola
+  else if (Math.random() < GIUSTE || n % 3 === 0) c = vuole[Math.random() * vuole.length | 0]; else { const altri = GUSTI.filter(g => vuole.every(v => lontani(g, v)) && BANDA.chi[clienti[giro]].palline.every(v => lontani(g, v))); c = altri[Math.random() * altri.length | 0]; }
+  palle.push({ x: px, y: cielo(), c, vx: 0, vy: CADE * (1 + giro * .05), f: Math.random() * 7 });
+}
+const cielo = () => dritto ? Base.alto + 215 : -40;
+function goccia(px, y, k, c, forza = 170) { for (let i = 0; i < k; i++) { const a = Math.random() * 7, q = forza * (.4 + Math.random() * .6); pezzi.push({ x: px, y, a: Math.cos(a) * q, b: Math.sin(a) * q - 90, r: 4 + Math.random() * 6, l: 1, c }); } }
+function presa(b) {
+  const i = vuole.indexOf(b.c), ok = !b.calza && (finale() || i >= 0);
+  if (!ok) { b.via = true; b.vx = (Math.random() < .5 ? -1 : 1) * 230; b.vy = -430; colpo = 1; nota(b.calza ? 180 : 240, .25, 0, 'sine', .2, b.calza ? 90 : 520); return false; }
+  if (i >= 0) vuole.splice(i, 1); pila.push({ c: b.c, n: T }); colpo = 1; goccia(b.x, b.y, 8, b.c); nota(392 * Math.pow(2, [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28, 31][(pila.length - 1) % 14] / 12), .22, 0, 'triangle', .22);
+  if (finale() && pila.length === TORRE - 1) { for (const p of palle) if (p !== b) p.via = true; attesa = .3; } // adesso serve solo quella al limone
+  if (finale() ? pila.length >= TORRE : !vuole.length) { modo = finale() ? 'festa' : 'serve'; tModo = 0; for (const p of palle) p.via = true; if (modo === 'festa') { giro++; Base.passi(giro, clienti.length); Base.fanfara(); setTimeout(() => { if (modo === 'festa') Base.fine(nuovo); }, 2600); } else [659, 784, 1047].forEach((f, j) => nota(f, .2, .15 + j * .1)); }
+  return true;
+}
+function passo(dt) {
+  T += dt; tModo += dt; colpo = Math.max(0, colpo - dt * 4);
+  for (const p of pezzi) { p.l -= dt * 1.7; p.x += p.a * dt; p.y += p.b * dt; p.b += 500 * dt; } pezzi = pezzi.filter(p => p.l > 0); macchie = macchie.filter(m => T - m.n < 3);
+  if (modo === 'festa') return;
+  const v = (tasti.has('ArrowLeft') || tasti.has('a') ? -1 : 0) + (tasti.has('ArrowRight') || tasti.has('d') ? 1 : 0); if (v) meta = x + v * 110; meta = tra(X0, meta, X1);
+  const prima = x; x += tra(-900, (meta - x) * 9, 900) * dt; vx += ((x - prima) / (dt || 1) - vx) * Math.min(1, dt * 8); piega += (tra(-1, -vx / 500, 1) - piega) * Math.min(1, dt * 6);
+  const alza = Math.max(0, Math.min(Base.h * .52, G - 140) - (quota() + ALTA)); cam += ((modo === 'gioco' ? alza : 0) - cam) * Math.min(1, dt * 3);
+  if (modo === 'arriva' && tModo > .7) { modo = 'gioco'; tModo = 0; }
+  if (modo === 'serve' && tModo > 2.3) { giro++; pila = []; ordina(); modo = 'arriva'; tModo = 0; Base.passi(giro, clienti.length); }
+  else if (modo === 'serve' && tModo - dt < .9 && tModo >= .9) { [784, 988, 1175, 1568].forEach((f, i) => nota(f, .16, i * .08)); goccia(CX, CY - 120, 14, '#ffd84d', 240); }
+  if (modo === 'gioco') {
+    attesa -= dt; if (attesa <= 0) { attesa = OGNI * (finale() ? .72 : 1); lancia(); }
+    if (giro >= 2 && !borb && Math.random() < dt / 7) { const s = Math.random() < .5 ? 1 : -1; borb = { x: s > 0 ? -90 : Base.w + 90, s, dove: X0 + Math.random() * (X1 - X0) }; } // Borbotto passa e lascia cadere un calzino
+  }
+  if (borb) { borb.x += borb.s * 150 * dt; if (!borb.fatto && (borb.x - borb.dove) * borb.s > 0) { borb.fatto = true; if (modo === 'gioco') { palle.push({ x: tra(X0, borb.x, X1), y: borbY() + 40, c: '#7c6cf0', calza: true, vx: 0, vy: CADE * .9, f: 0 }); for (let i = 0; i < 5; i++) nota(130 - i * 6, .05, i * .045, 'sawtooth', .06); } } if (borb.x < -120 || borb.x > Base.w + 120) borb = null; }
+  const linea0 = quota() + cam, cimaX = x + pieghe(pila.length);
+  for (const b of palle) {
+    const y0 = b.y; if (b.via) b.vy += 900 * dt; b.x += b.vx * dt; b.y += b.vy * dt;
+    if (!b.via && modo === 'gioco') {
+      if (vuole.includes(b.c) && b.y > linea0 - 170 && Math.abs(b.x - cimaX) < 120) b.x += (cimaX - b.x) * dt * 2; // un piccolo aiuto a quelle giuste
+      if (y0 <= linea0 && b.y > linea0 && Math.abs(b.x - cimaX) < PRESA) { if (presa(b)) b.y = 1e5; }
+    }
+    if (b.y > G + 6 + cam && b.y < 9e4) { if (!b.calza && !b.via) { macchie.push({ x: b.x, c: b.c, n: T }); nota(190, .1, 0, 'sine', .08, 110); } b.y = 1e5; }
+  }
+  palle = palle.filter(b => b.y < Base.h + 300);
+}
+const pieghe = i => piega * Math.pow(i, 1.35) * 3.2 + (calmo ? 0 : Math.sin(T * 2.2 + i * .35) * i * .8);
+const borbY = () => (dritto ? Base.alto + 250 : Base.alto + 40) + (calmo ? 0 : Math.sin(T * 3) * 10);
+
+/* ===== Disegno ===== */
+function img(c, f, px, y, w) { if (f.complete && f.width) c.drawImage(f, px - w / 2, y - w * f.height / f.width, w, w * f.height / f.width); } // px,y = centro in basso
+function pallina(c, px, y, r, f) {
+  c.fillStyle = f; c.strokeStyle = '#22304a28'; c.lineWidth = r * .14; c.beginPath(); c.arc(px, y, r, 0, 7); c.stroke(); c.fill();
+  for (const a of [-.8, -.28, .28, .8]) tondo(c, px + a * r, y + r * .62, r * .32, f); linea(c, `M${px - r * .7} ${y + r * .38}Q${px} ${y + r * .66} ${px + r * .7} ${y + r * .38}`, '#22304a16', r * .12); ovale(c, px - r * .38, y - r * .42, r * .27, r * .16, '#ffffffb0', -.6);
+}
+function calza(c, px, y, a) { c.save(); c.translate(px, y); c.rotate(a); c.scale(1.1, 1.1); forma(c, 'M-14-29H9V0Q9 6 20 9Q31 14 25 24Q20 28 8 27Q-15 26-15 6Z', '#7c6cf0'); linea(c, 'M-11-8H6M-11 3H7', '#ffe36b', 6); c.fillStyle = '#fff'; c.beginPath(); c.roundRect(-17, -31, 29, 11, 5); c.fill(); c.restore(); }
+function cono(c, px, y) { forma(c, `M${px - 31} ${y - 80}H${px + 31}L${px} ${y}Z`, '#e0a45a'); linea(c, `M${px - 21} ${y - 62}L${px + 8} ${y - 26}M${px - 26} ${y - 42 - 28}L${px - 26} ${y - 70}M${px + 21} ${y - 62}L${px - 8} ${y - 26}M${px - 2} ${y - 72}L${px + 15} ${y - 48}M${px + 2} ${y - 72}L${px - 15} ${y - 48}`, '#b97a35', 3); c.fillStyle = '#c98a4e'; c.beginPath(); c.roundRect(px - 35, y - 88, 70, 14, 7); c.fill(); }
+function gelato(c, px, y, dondola) { // px,y = punta del cono
+  cono(c, px, y); pila.forEach((p, i) => { const k = Math.min(1, (T - p.n) * 5), s = 1 + (1 - k) * .25; pallina(c, px + (dondola ? pieghe(i + 1) : 0), y - 64 - (i + 1) * ALTA + ALTA - 16, R * s, p.c); });
+}
+function fiocco(c, px, y, q, tieni) { // px = asse del cono
+  c.save(); c.translate(px, y); c.scale(q, q); const b = colpo * 6; ovale(c, -72, 0, 56, 9, '#22304a28'); c.save(); c.translate(-72, 0); c.scale(1 + colpo * .03, 1 - colpo * .04); img(c, FIOCCO, 0, 4, 152); c.restore();
+  c.translate(0, b); if (tieni) gelato(c, 0, -60, true); linea(c, `M-40 ${-84 - b}Q-24 ${-74 - b} -6 -92`, '#36466e', 22); c.restore();
+}
+function nuvola(c, px, y, q, f = '#fff') { for (const [a, b, r] of [[-62, 6, 24], [-30, -8, 32], [8, -14, 36], [44, -4, 29], [70, 8, 20]]) tondo(c, px + a * q, y + b * q, r * q, f); }
+function mondo(c) {
+  const w = Base.w, h = Base.h, k = tra(0, cam / 420, 1), g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, k > 0 ? `rgb(${127 - 60 * k},${208 - 100 * k},${247 - 40 * k})` : '#7fd0f7'); g.addColorStop(1, k > .5 ? '#ffc3d9' : '#ffe9f2'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+  if (k > .3) for (let i = 0; i < 26; i++) { c.globalAlpha = (k - .3); tondo(c, caso(i) * w, caso(i + 40) * h * .6, 2.5, '#fff'); } c.globalAlpha = 1;
+  for (let i = 0; i < 9; i++) nuvola(c, ((caso(i) + i * .37) % 1 * (w + 220) + (calmo ? 0 : T * (6 + i))) % (w + 220) - 110, h * .3 - i * 95 + (i > 2 ? 0 : i * 170) + cam * .8, .7 + caso(i + 3) * .5, '#ffffffb0');
+  c.save(); c.translate(0, cam); // tutto quello che sta per terra scende quando il gelato cresce
+  for (let i = -1; i * 260 < w + 260; i++) ovale(c, i * 260 + 120, G + 10, 220, 118 + (i & 1) * 34, i & 1 ? '#a5e08d' : '#93d67e'); c.fillStyle = '#7ccb68'; c.fillRect(0, G - 26, w, h + 400);
+  for (const m of macchie) { c.globalAlpha = Math.min(1, 3 - (T - m.n)); ovale(c, m.x, G + 10, 38, 10, m.c); ovale(c, m.x - 26, G + 15, 13, 5, m.c); ovale(c, m.x + 30, G + 5, 12, 5, m.c); } c.globalAlpha = 1; c.restore();
+}
+function cliente(c) {
+  const k = clienti[giro]; if (!k) return; const entra = modo === 'arriva' ? 1 - Math.min(1, tModo / .7) : modo === 'serve' ? tra(0, (tModo - 1.9) / .4, 1) : 0, fuori = (dritto ? -1 : 1) * entra * 280, contento = modo === 'serve' && tModo > .9, q = dritto ? .86 : 1, y = CY + (dritto ? 0 : cam), b = calmo ? 0 : contento ? Math.abs(Math.sin(T * 9)) * 24 : Math.abs(Math.sin(T * 2.5)) * 3;
+  const px = CX + fuori; if (dritto) nuvola(c, px, y + 12, 1.1); else { ovale(c, px, y + 34, 150, 44, '#6bbd58'); ovale(c, px, y, 50, 8, '#22304a28'); } img(c, FIGURE[k], px, y - b, 140 * q);
+  if (contento) img(c, GELATI[k], px + 42, y - b - 24, 82);
+  if (modo === 'serve' || entra > .5) return;
+  // il fumetto: le palline che mancano ancora
+  const lista = finale() ? null : vuole, m = lista ? lista.length : 3, passoP = 46, col = dritto ? Math.min(m, 6) : Math.min(m, 3), rig = Math.ceil(m / col), bw = col * passoP + 34, bh = rig * passoP + 26, bx = dritto ? px + 84 : px - bw / 2 - 6, by = dritto ? y - 118 - bh / 2 : y - 208 * q - 30 - bh;
+  c.fillStyle = '#fff'; c.beginPath(); c.roundRect(bx, by, bw, bh, 26); c.fill(); if (dritto) forma(c, `M${bx + 6} ${by + bh / 2 - 12}L${bx - 20} ${by + bh / 2 + 8} ${bx + 6} ${by + bh / 2 + 16}Z`, '#fff'); else forma(c, `M${px - 14} ${by + bh - 4}L${px + 2} ${by + bh + 22} ${px + 16} ${by + bh - 4}Z`, '#fff');
+  const s = calmo ? 1 : 1 + Math.sin(T * 5) * .06;
+  if (lista) lista.forEach((f, i) => { const r = Math.floor(i / col), nr = Math.min(col, m - r * col); pallina(c, bx + bw / 2 + (i % col - (nr - 1) / 2) * passoP, by + 13 + (r + .5) * passoP, 18 * s, f); });
+  else for (let i = 0; i < 3; i++) pallina(c, bx + bw / 2 + (i - 1) * passoP, by + 13 + passoP / 2, 18 * s, pila.length >= TORRE - 1 ? LIMONE : GUSTI[(Math.floor(T * 3) + i * 5) % GUSTI.length]); // tutti i gusti!
+}
+function festa(c) { // si vede tutto il gelato, con gli amici intorno
+  const w = Base.w, h = Base.h, k = 1 - Math.pow(1 - Math.min(1, tModo / 1.1), 3), terra = h * (dritto ? .76 : .77); cam = 0; const vecchia = G; G = terra; mondo(c); G = vecchia;
+  const tot = 140 + TORRE * ALTA + 130, q = Math.min(1, (terra - h * (dritto ? .2 : .17)) / tot), z = 1 + (q - 1) * k, basso = !dritto && innerHeight < 450, cx = basso ? w * .33 : w / 2; // sui telefoni in orizzontale il pulsante è grande: il gelato si sposta di lato
+  c.save(); if (!calmo) c.globalAlpha = k; const bq = dritto ? 1 : .9; if (FELICE.complete) c.drawImage(FELICE, dritto ? w * .04 : (basso ? w * .02 : w * .1), h * (dritto ? .3 : .2) + Math.sin(T * 2) * (calmo ? 0 : 8), 170 * bq, 121 * bq); c.restore();
+  const amici = clienti.filter(a => a !== 'pulcino'), l = dritto ? 114 : Math.min(140, w / 7.2);
+  const posti = dritto ? [[-225, 0], [128, -6], [238, 6], [-190, 150], [190, 156]] : [[-3.05, 0], [-2.1, 6], [1.05, 6], [2, 0], [2.95, 6]].map(([a, b]) => [a * l + (basso && a > 0 ? w * .2 : 0), b]);
+  amici.forEach((a, i) => { const [dx, dy] = posti[i % posti.length], px = tra(l / 2, cx + dx, w - l / 2), y = terra + dy + (1 - k) * 260, b = calmo ? 0 : Math.abs(Math.sin(T * 4.5 + i)) * 14; ovale(c, px, y, l * .36, 8, '#22304a28'); img(c, FIGURE[a], px, y - b, l); img(c, GELATI[a], px + l * .3, y - b - l * .16, l * .58); });
+  piega = 0; fiocco(c, cx, terra, z, true);
+  // Briciola, in cima, assaggia la sua pallina al limone
+  const top = pila.length, by = terra + (-60 - 64 - top * ALTA + ALTA - 16 - R * .8) * z, giu = tra(0, (tModo - 1) / .5, 1); if (giu > 0) img(c, FIGURE.pulcino, cx + pieghe(top) * z, by - (1 - giu) * 160 - (calmo ? 0 : Math.abs(Math.sin(T * 5)) * 5), Math.max(62, 104 * z));
+}
+function disegna(c) {
+  if (modo === 'festa') festa(c); else {
+    mondo(c); if (dritto) for (let i = 0; i < 5; i++) nuvola(c, i * 150, cielo() - 8, .9, '#ffffff'); cliente(c);
+    if (borb) { const f = SERIO; if (f.complete) c.drawImage(f, borb.x - 63, borbY() - 45, 126, 90); }
+    for (const b of palle) if (b.calza) calza(c, b.x, b.y, b.via ? T * 7 : Math.sin(T * 3) * .3); else pallina(c, b.x, b.y, R * Math.min(1, (b.y - cielo()) / 50 + .4), b.c);
+    if (modo === 'serve') { const k = tra(0, tModo / .9, 1), e = k * k * (3 - 2 * k); fiocco(c, x, G + cam, 1, false); if (k < 1) { c.save(); c.translate(x + (CX + 40 - x) * e, G + cam - 60 + (CY - 40 - G + 60) * e - Math.sin(k * Math.PI) * 90); const s = 1 - e * .55; c.scale(s, s); gelato(c, 0, 0, false); c.restore(); } }
+    else fiocco(c, x, G + cam, 1, true);
+    if (!toccato && modo === 'gioco') Base.mano(c, x + 20 + (calmo ? 60 : Math.sin(T * 2.4) * 110), G - 90);
+  }
+  for (const p of pezzi) { c.globalAlpha = Math.min(1, p.l * 1.7); tondo(c, p.x, p.y, p.r, p.c); } c.globalAlpha = 1;
+}
+
+/* ===== Comandi ===== */
+Base.avvia({ titolo: 'Piovono Gelati', passo, disegna, misura });
+const tocca = e => { meta = Base.punto(e)[0]; toccato = true; };
+Base.canvas.addEventListener('pointerdown', e => { e.preventDefault(); premuto = true; tocca(e); });
+Base.canvas.addEventListener('pointermove', e => { if (premuto) tocca(e); });
+for (const m of ['pointerup', 'pointercancel']) addEventListener(m, () => premuto = false);
+const nome = e => e.key.length === 1 ? e.key.toLowerCase() : e.key;
+addEventListener('keydown', e => { if (/^Arrow/.test(e.key)) { e.preventDefault(); toccato = true; } tasti.add(nome(e)); }); addEventListener('keyup', e => tasti.delete(nome(e))); addEventListener('blur', () => { tasti.clear(); premuto = false; });
+nuovo();
+</script>
+</body>
+</html>

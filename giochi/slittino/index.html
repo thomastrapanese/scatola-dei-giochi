@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Slittino Giù Giù</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="../../shell/caratteri/baloo-2.css">
+</head>
+<body>
+<script src="../../shell/plugin.js"></script>
+<script src="../../shell/base.js"></script>
+<script src="../../shell/animali.js"></script>
+<script src="../../shell/banda.js"></script>
+<script>
+/* Zenzero scende sulla neve: si sposta seguendo il dito e raccoglie gli amici, che si attaccano dietro con il loro slittino.
+   Briciola è nascosta dentro l'ultimo pupazzo di neve. Chi viene mancato si ritrova più avanti. In fondo, cioccolata calda per tutti. */
+
+/* ===== Cose facili da cambiare ===== */
+const VELOCE = 260;      // velocità della discesa
+const AMICI = 5;         // amici da raccogliere prima di Briciola
+const PRESA = 88;        // da quanto lontano un amico riesce a salire
+const DISTANZA = 80;     // spazio tra uno slittino e l'altro
+const SALTO = 95;        // altezza del salto sulle rampe
+
+const { tondo, ovale, forma, linea, nota, calmo } = Base, INK = '#22304a';
+const caso = i => { const s = Math.sin(i * 127.1 + 9) * 43758.5; return s - Math.floor(s); };
+const tra = (a, x, b) => Math.max(a, Math.min(b, x));
+
+/* ===== Disegni ===== */
+const svg = (w, h, s) => BANDA.foto(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}">${s}</svg>`, w * 2);
+const FIGURE = Object.fromEntries(Object.keys(BANDA.chi).map(k => [k, BANDA.foto(BANDA.figura(k), 300)]));
+const PINO = svg(120, 160, `<ellipse cx="60" cy="150" rx="42" ry="9" fill="#6f95c040"/><rect x="51" y="122" width="18" height="30" rx="5" fill="#8a5a3a"/>
+<path d="M60 58L112 128Q60 146 8 128Z" fill="#2f8f6b"/><path d="M60 58L84 90Q72 100 60 91 48 101 36 90Z" fill="#fff"/>
+<path d="M60 30L102 92Q60 108 18 92Z" fill="#38a67c"/><path d="M60 30L81 61Q70 70 60 62 50 71 39 61Z" fill="#fff"/>
+<path d="M60 4L90 54Q60 68 30 54Z" fill="#45bd8d"/><path d="M60 4L78 34Q69 42 60 35 51 43 42 34Z" fill="#fff"/>`);
+const pupazzo = (bocca, extra) => svg(120, 160, `<ellipse cx="60" cy="150" rx="46" ry="9" fill="#6f95c050"/><circle cx="60" cy="108" r="43" fill="#fff"/><path d="M22 128A43 43 0 0 0 98 128Q60 146 22 128Z" fill="#d5e6f7"/>
+<path d="M20 98L2 78M100 98L118 78" stroke="#8a5a3a" stroke-width="6" stroke-linecap="round"/><circle cx="60" cy="54" r="31" fill="#fff"/><path d="M34 70A31 31 0 0 0 86 70Q60 84 34 70Z" fill="#d5e6f7"/>
+<circle cx="49" cy="49" r="4.500" fill="${INK}"/><circle cx="71" cy="49" r="4.500" fill="${INK}"/><path d="M58 55L84 61 58 65Z" fill="#ff8a3d"/>${bocca}
+<path d="M36 28H84V34H36Z" fill="${INK}"/><rect x="44" y="4" width="32" height="26" rx="4" fill="${INK}"/><rect x="44" y="21" width="32" height="7" fill="#ff5c6c"/><circle cx="60" cy="100" r="4" fill="${INK}"/><circle cx="60" cy="118" r="4" fill="${INK}"/>${extra}`);
+const NEVE = pupazzo(`<path d="M48 70Q58 77 68 71" stroke="${INK}" stroke-width="3" fill="none" stroke-linecap="round"/>`, '');
+// quello di Briciola ha il suo papillon viola e due piedini arancioni
+const NEVE_BRI = pupazzo('', `<path d="M60 84L40 73V96Z M60 84L80 73V96Z" fill="#8a3fe0"/><circle cx="60" cy="84" r="6" fill="#b98af2"/><ellipse cx="46" cy="150" rx="13" ry="7" fill="#f5803c"/><ellipse cx="74" cy="150" rx="13" ry="7" fill="#f5803c"/><path d="M98 118Q118 106 116 126 110 136 96 130Z" fill="#ffd84d"/>`);
+const BAITA = svg(400, 300, `<ellipse cx="200" cy="286" rx="190" ry="14" fill="#1b2a5a40"/><rect x="290" y="30" width="38" height="90" fill="#8d6a5c"/><rect x="284" y="22" width="50" height="16" rx="8" fill="#fff"/>
+<rect x="60" y="130" width="280" height="154" fill="#a8683c"/><path d="M60 160H340M60 190H340M60 220H340M60 250H340" stroke="#8a5230" stroke-width="5"/>
+<path d="M200 20L380 150H20Z" fill="#8a5230"/><path d="M200 6L396 146Q398 168 376 164L200 44 24 164Q2 168 4 146Z" fill="#fff"/><circle cx="200" cy="104" r="20" fill="#ffe08a"/><path d="M200 84V124M180 104H220" stroke="#8a5230" stroke-width="5"/>
+<rect x="164" y="186" width="72" height="98" rx="34" fill="#6d3f25"/><circle cx="222" cy="240" r="5" fill="#ffd84d"/>
+${[84, 256].map(x => `<rect x="${x}" y="184" width="60" height="54" rx="6" fill="#ffe08a" stroke="#fff" stroke-width="7"/><path d="M${x + 30} 184V238M${x} 211H${x + 60}" stroke="#fff" stroke-width="5"/>`).join('')}`);
+
+function foto(c, f, x, y, w) { if (f.complete && f.width) c.drawImage(f, x - w / 2, y - w * f.height / f.width, w, w * f.height / f.width); } // x,y = i piedi
+function stella(c, x, y, r) { c.beginPath(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, q = i % 2 ? r * .52 : r; c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } c.closePath(); c.lineJoin = 'round'; c.lineWidth = 7; c.strokeStyle = '#f09a1a'; c.stroke(); c.fillStyle = '#ffd84d'; c.fill(); }
+function slitta(c, k, x, y, piega, z, grande) {
+  const q = grande;
+  ovale(c, x, y + 4, 44 * q * (1 - z / 300), 11 * q * (1 - z / 300), '#5f86b455');
+  c.save(); c.translate(x, y - z); c.rotate(piega); c.scale(q, q);
+  foto(c, FIGURE[k], 0, -4, 88);
+  c.beginPath(); c.roundRect(-46, -34, 92, 30, 13); c.fillStyle = BANDA.chi[k].colore; c.fill(); c.lineWidth = 3; c.strokeStyle = '#22304a30'; c.stroke();
+  c.beginPath(); c.roundRect(-38, -29, 76, 7, 4); c.fillStyle = '#ffffff70'; c.fill();
+  for (const s of [-1, 1]) linea(c, `M${s * 30} 4V-20Q${s * 30} -34 ${s * 42} -32`, '#a8683c', 8);
+  c.restore();
+}
+
+/* ===== Stato ===== */
+let T = 0, modo = 'corsa', tModo = 0, pos = 0, vel = 0, x = 0, meta = 0, vx = 0, scia = [], cose = [], fiocchi = [], fila = [], ordine = [], prossimo = 0, giro = 0, mancati = 0, serie = 0, ultimaStella = 0, toccato = false, campana = 0, premuto = false, tasti = new Set();
+let Z = 1, W = 600, H = 900, SY = 400, MEZZA = 260;
+const centro = s => (Math.sin(s / 480) + Math.sin(s / 1130) * .6 - Math.sin(200 / 480)) * tra(24, W / 2 - MEZZA, 100);
+function misura() { Z = Base.w > Base.h ? .74 : 1; W = Base.w / Z; H = Base.h / Z; SY = H * (Z < 1 ? .58 : .52); MEZZA = Math.min(290, W / 2 - 36); }
+
+/* ===== La pista: si costruisce un pezzo alla volta ===== */
+const GIRO = ['stelle', 'amico', 'rampa', 'amico', 'pupazzi', 'stelle', 'amico', 'tunnel', 'amico', 'pupazzi', 'rampa'];
+const posto = s => centro(s) + (Math.random() * 2 - 1) * (MEZZA - 90);
+function costruisci() {
+  while (prossimo < pos + H) {
+    const s = prossimo, tipo = GIRO[giro++ % GIRO.length];
+    if (fila.length >= ordine.length) { cose.push({ t: 'arrivo', s: s + 250 }); prossimo = Infinity; return; }
+    if (tipo === 'stelle') { const a = Math.random() * 6; for (let i = 0; i < 8; i++) cose.push({ t: 'stella', s: s + i * 62, x: centro(s + i * 62) + Math.sin(a + i * .5) * (MEZZA - 100) }); prossimo += 640; }
+    if (tipo === 'amico') {
+      if (cose.some(o => o.t === 'amico' && !o.via && o.s > pos - 60)) { prossimo += 60; continue; } // uno alla volta
+      const p = posto(s); // dopo un amico mancato, il prossimo aspetta più vicino a dove si sta passando
+      cose.push({ t: 'amico', s, x: mancati ? tra(centro(s) - MEZZA + 90, x + (p - x) / (1 + mancati * 2), centro(s) + MEZZA - 90) : p }); prossimo += 330;
+    }
+    if (tipo === 'rampa') { const p = centro(s) + (Math.random() - .5) * 120; cose.push({ t: 'rampa', s, x: p }); for (let i = 0; i < 4; i++) cose.push({ t: 'stella', s: s + 70 + i * 50, x: p + (centro(s + 70 + i * 50) - centro(s)), aria: 1 }); prossimo += 520; }
+    if (tipo === 'pupazzi') { for (let i = 0; i < 3; i++) cose.push({ t: 'pupazzo', s: s + i * 130, x: posto(s + i * 130) }); prossimo += 560; }
+    if (tipo === 'tunnel') { cose.push({ t: 'tunnel', s, l: 1050 }); for (let i = 0; i < 10; i++) cose.push({ t: 'stella', s: s + 160 + i * 78, x: centro(s + 160 + i * 78) + Math.sin(i * .7) * 110 }); prossimo += 1250; }
+  }
+}
+function nuovo() {
+  const altri = ['coniglio', 'panda', 'rana', 'pinguino', 'foca', 'cane', 'maiale', 'leone', 'orso'].sort(() => Math.random() - .5);
+  ordine = ['elefante', ...altri.slice(0, AMICI - 1), 'pulcino']; fila = []; cose = []; fiocchi = []; scia = []; pos = vel = x = meta = vx = giro = mancati = serie = 0; prossimo = 420; modo = 'corsa'; tModo = 0; premuto = false;
+  Base.passi(0, ordine.length);
+}
+
+/* ===== Movimento ===== */
+const dove = s => { // la x che aveva il primo slittino quando è passato di lì
+  for (let i = scia.length - 1; i > 0; i--) if (scia[i - 1].s <= s) { const a = scia[i - 1], b = scia[i]; return a.x + (b.x - a.x) * tra(0, (s - a.s) / (b.s - a.s || 1), 1); }
+  return scia.length ? scia[0].x : 0;
+};
+const alto = s => { for (const o of cose) if (o.t === 'rampa' && o.presa && s > o.s && s < o.s + 290) { const k = (s - o.s) / 290; return 4 * k * (1 - k) * SALTO; } return 0; };
+const nelTunnel = s => cose.some(o => o.t === 'tunnel' && s > o.s && s < o.s + o.l);
+function neve(px, s, n, c = '#fff', forza = 200) { for (let i = 0; i < n; i++) { const a = Math.random() * 7, q = forza * (.3 + Math.random() * .7); fiocchi.push({ x: px, s, a: Math.cos(a) * q, b: Math.sin(a) * q - 60, r: 5 + Math.random() * 9, l: 1, c }); } }
+function sali() {
+  const k = ordine[fila.length]; fila.push({ k, n: T }); mancati = 0; Base.passi(fila.length, ordine.length);
+  [523, 659, 784, 1047].forEach((f, i) => nota(f * (1 + fila.length * .03), .18, i * .07));
+  if (k === 'pulcino') [1400, 1700, 1400, 1900].forEach((f, i) => nota(f, .08, .35 + i * .1, 'sine', .12));
+}
+function passo(dt) {
+  T += dt; tModo += dt;
+  for (const f of fiocchi) { f.l -= dt * 1.5; f.x += f.a * dt; f.s += f.b * dt; f.b += 260 * dt; } fiocchi = fiocchi.filter(f => f.l > 0);
+  if (modo === 'festa') return;
+  const punta = modo === 'corsa' ? VELOCE * (nelTunnel(pos) ? 1.3 : 1) : 620; vel += (punta - vel) * Math.min(1, dt * 1.6); pos += vel * dt;
+  if (modo === 'arrivo') { if (tModo > 1.1) { modo = 'festa'; tModo = 0; Base.fanfara(); setTimeout(() => { if (modo === 'festa') Base.fine(nuovo); }, 1500); } }
+  const v = (tasti.has('ArrowLeft') || tasti.has('a') ? -1 : 0) + (tasti.has('ArrowRight') || tasti.has('d') ? 1 : 0); if (v) meta = x + v * 120;
+  const bordo = MEZZA - 48, c = centro(pos); if (!v && !premuto) meta += centro(pos) - centro(pos - vel * dt); // senza toccare si segue la curva
+  meta = tra(c - bordo, meta, c + bordo); const prima = x; x = tra(c - bordo, x + tra(-560, (meta - x) * 6, 560) * dt, c + bordo); vx += ((x - prima) / (dt || 1) - vx) * Math.min(1, dt * 10);
+  scia.push({ s: pos, x }); while (scia.length > 2 && scia[1].s < pos - SY - 200) scia.shift();
+  campana -= dt; if (campana < 0) { campana = .3; if (modo === 'corsa') nota(giro % 2 ? 1568 : 1319, .07, 0, 'sine', .025); }
+  if (!calmo && Math.abs(vx) > 160 && !alto(pos) && Math.random() < dt * 30) neve(x - Math.sign(vx) * 40, pos, 1, '#fff', 90);
+  if (modo === 'corsa') costruisci();
+  for (const o of cose) {
+    if (o.via || modo !== 'corsa') continue; const d = Math.abs(o.x - x), a = Math.abs(o.s - pos), su = alto(pos);
+    if (o.t === 'stella' && d < 62 && a < 34) { o.via = T; serie = T - ultimaStella < 1 ? serie + 1 : 0; ultimaStella = T; nota([523, 587, 659, 784, 880, 1047, 1175, 1319, 1568, 1760][serie % 10], .14, 0, 'sine', .16); neve(o.x, o.s, 5, '#ffd84d', 130); }
+    if (o.t === 'rampa' && d < 135 && pos > o.s && a < 40 && !o.presa) { o.presa = true; nota(300, .5, 0, 'sine', .2, 900); setTimeout(() => { nota(160, .18, 0, 'sine', .25, 80); neve(x, pos, 14); }, 290 / vel * 1000); }
+    if (o.t === 'pupazzo' && d < 70 && a < 40 && su < 40) { o.via = T; neve(o.x, o.s - 40, 26, '#fff', 260); nota(220, .22, 0, 'triangle', .22, 90); nota(700, .1, .12, 'sine', .1, 1000); }
+    if (o.t === 'amico') {
+      if (d < PRESA && a < 46) { o.via = T; if (ordine[fila.length] === 'pulcino') { neve(o.x, o.s - 40, 34, '#fff', 300); neve(o.x, o.s - 40, 10, '#ffd84d', 240); } else neve(o.x, o.s, 12); sali(); }
+      else if (pos > o.s + 60) { o.via = -9; mancati++; nota(500, .2, 0, 'sine', .08, 380); } // saluta e si fa ritrovare più avanti
+    }
+    if (o.t === 'arrivo' && pos > o.s) { modo = 'arrivo'; tModo = 0; [784, 988, 1175].forEach((f, i) => nota(f, .25, i * .1)); Base.coriandoli(); }
+  }
+  cose = cose.filter(o => (o.s + (o.l || 0) + 300) > pos - SY);
+}
+
+/* ===== Disegno della discesa ===== */
+function discesa(c) {
+  const X = v => W / 2 + v, Y = s => SY + s - pos, s0 = pos - SY - 20, s1 = pos + H - SY + 170;
+  c.fillStyle = '#c4dcf2'; c.fillRect(0, 0, W, H);
+  const corsia = (a, b, extra, f) => { c.beginPath(); for (let s = a; s <= b + 29; s += 30) c.lineTo(X(centro(Math.min(s, b)) - MEZZA - extra), Y(Math.min(s, b))); for (let s = b; s >= a - 29; s -= 30) c.lineTo(X(centro(Math.max(s, a)) + MEZZA + extra), Y(Math.max(s, a))); c.fillStyle = f; c.fill(); };
+  corsia(s0, s1, 14, '#a9c9e8'); corsia(s0, s1, 0, '#f6fbff');
+  for (let i = Math.floor(s0 / 46); i * 46 < s1; i++) { const s = i * 46, a = centro(s) + (caso(i) * 2 - 1) * (MEZZA - 40); linea(c, `M${X(a) - 16} ${Y(s)}q16 9 32 0`, '#dceaf7', 5); }
+  const gallerie = cose.filter(o => o.t === 'tunnel');
+  for (const o of gallerie) {
+    const a = Math.max(o.s, s0), b = Math.min(o.s + o.l, s1); if (a >= b) continue; c.fillStyle = '#3f63ad'; c.fillRect(0, Y(a), W, b - a); corsia(a, b, 14, '#2f4d92'); corsia(a, b, 0, '#a4e0f7');
+    for (let i = Math.ceil(a / 70); i * 70 < b; i++) { const s = i * 70, q = centro(s) + (caso(i + 5) * 2 - 1) * (MEZZA - 70); linea(c, `M${X(q) - 26} ${Y(s) + 14}l34-28M${X(q) + 4} ${Y(s) + 16}l20-17`, '#ffffff90', 6); }
+  }
+  // le tracce lasciate sulla neve
+  if (scia.length > 1) for (const d of [-26, 26]) { c.beginPath(); for (let i = 0; i < scia.length; i += 3) if (!alto(scia[i].s)) c.lineTo(X(scia[i].x + d), Y(scia[i].s)); else c.moveTo(X(scia[i].x + d), Y(scia[i].s)); c.strokeStyle = '#bcd5ed'; c.lineWidth = 7; c.lineJoin = 'round'; c.stroke(); }
+  // ai lati: pini, oppure cristalli dentro il tunnel
+  for (let i = Math.floor(s0 / 96); i * 96 < s1; i++) for (const l of [-1, 1]) for (let j = 0; j < 7; j++) {
+    const n = i * 31 + j * 7 + l, s = i * 96 + caso(n) * 50, px = X(centro(s) + l * (MEZZA + 62 + j * 118 + caso(n + 3) * 40)); if (px < -70 || px > W + 70) break;
+    if (gallerie.some(o => s > o.s - 20 && s < o.s + o.l + 130)) { if (nelTunnel(s)) { const f = ['#8ff0ff', '#c9a7ff', '#ff9fd0', '#9dffcf'][n & 3], k = 22 + caso(n) * 20; c.globalAlpha = calmo ? .9 : .7 + Math.sin(T * 3 + n) * .3; forma(c, `M${px} ${Y(s) - k * 1.7}L${px + k * .6} ${Y(s) - k * .6} ${px} ${Y(s)} ${px - k * .6} ${Y(s) - k * .6}Z`, f); forma(c, `M${px} ${Y(s) - k * 1.7}L${px} ${Y(s)} ${px - k * .6} ${Y(s) - k * .6}Z`, '#ffffff70'); c.globalAlpha = 1; } continue; }
+    if (caso(n + 11) > .16) foto(c, PINO, px, Y(s), 100 + caso(n + 5) * 46);
+  }
+  const lista = [];
+  for (const o of cose) {
+    const px = X(o.x), y = Y(o.s); if (y < -250 || y > H + 200) continue;
+    if (o.t === 'rampa') { ovale(c, px, y + 8, 150, 20, '#8fb4d855'); forma(c, `M${px - 122} ${y - 74}H${px + 122}L${px + 138} ${y}H${px - 138}Z`, '#ff8a3d'); for (const d of [0, 1]) forma(c, `M${px - 60} ${y - 62 + d * 26}L${px} ${y - 40 + d * 26} ${px + 60} ${y - 62 + d * 26}V${y - 48 + d * 26}L${px} ${y - 26 + d * 26} ${px - 60} ${y - 48 + d * 26}Z`, '#fff'); forma(c, `M${px - 138} ${y}H${px + 138}V${y + 14}H${px - 138}Z`, '#c95a1c'); }
+    if (o.t === 'stella' && !o.via) { const b = calmo ? 0 : Math.sin(T * 4 + o.s) * 4, z = o.aria ? 44 : 14; ovale(c, px, y + 6, 14, 5, '#5f86b440'); stella(c, px, y - z + b, 17); }
+    if (o.t === 'pupazzo' && !o.via) lista.push([o.s, () => foto(c, NEVE, px, y + 8, 104)]);
+    if (o.t === 'amico' && (!o.via || o.via < 0)) lista.push([o.s, () => {
+      const k = ordine[fila.length], b = calmo ? 0 : Math.abs(Math.sin(T * 5)) * 16; if (!k) return;
+      if (!o.via) { c.globalAlpha = .5; ovale(c, px, y, 70 + (calmo ? 0 : Math.sin(T * 5) * 8), 24, '#ffd84d'); c.globalAlpha = 1; }
+      if (k === 'pulcino') { c.save(); c.translate(px, y + 8); if (!calmo) c.rotate(Math.sin(T * 14) * .05); foto(c, NEVE_BRI, 0, 0, 116); c.restore(); } else { ovale(c, px, y, 34, 8, '#5f86b450'); foto(c, FIGURE[k], px, y - b, 100); }
+    }]);
+    if (o.t === 'arrivo') { const l = X(centro(o.s) - MEZZA), r = X(centro(o.s) + MEZZA); for (let i = 0; i * 32 < r - l; i++) for (const d of [0, 1]) { c.fillStyle = (i + d) % 2 ? '#fff' : '#ff5c6c'; c.fillRect(l + i * 32, y + d * 22, Math.min(32, r - l - i * 32), 22); } lista.push([o.s, () => { for (const q of [l, r]) { linea(c, `M${q} ${y + 10}V${y - 130}`, '#a8683c', 12); forma(c, `M${q} ${y - 132}l62 22-62 24Z`, '#ffd84d'); } }]); }
+  }
+  // la fila di slittini, dall'ultimo al primo
+  fila.forEach((f, i) => { const s = pos - DISTANZA * (i + 1), q = dove(s), d = q - dove(s - 14), k = Math.min(1, (T - f.n) * 3); lista.push([s, () => slitta(c, f.k, X(q), Y(s), tra(-.22, -d * .02, .22), alto(s) + (1 - k) * 70, .9 * (.5 + k * .5))]); });
+  lista.push([pos, () => slitta(c, 'gatto', X(x), SY, tra(-.24, -vx * .0006, .24), alto(pos), 1.08)]);
+  lista.sort((a, b) => a[0] - b[0]).forEach(o => o[1]());
+  for (const f of fiocchi) { c.globalAlpha = Math.min(1, f.l * 1.6); tondo(c, X(f.x), Y(f.s), f.r + 1.5, '#9fc3e6'); tondo(c, X(f.x), Y(f.s), f.r, f.c); } c.globalAlpha = 1;
+  // le volte di ghiaccio passano sopra a tutti
+  for (const o of gallerie) for (let i = 0; i <= 5; i++) { const s = o.s + o.l * i / 5, y = Y(s), l = X(centro(s) - MEZZA - 18), r = X(centro(s) + MEZZA + 18); if (y < -60 || y > H + 260) continue; const bocca = i === 0 || i === 5; c.globalAlpha = bocca ? .95 : .45; linea(c, `M${l} ${y + 20}Q${l} ${y - 150} ${(l + r) / 2} ${y - 150}T${r} ${y + 20}`, '#e4f9ff', bocca ? 40 : 22); linea(c, `M${l} ${y + 20}Q${l} ${y - 150} ${(l + r) / 2} ${y - 150}T${r} ${y + 20}`, '#8fd8f5', bocca ? 12 : 6); c.globalAlpha = 1; }
+  if (!toccato && modo === 'corsa') Base.mano(c, X(x) + (calmo ? 70 : Math.sin(T * 2.4) * 130), SY + 50);
+}
+
+/* ===== La baita, alla fine ===== */
+function festa(c) {
+  const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#3b3f8f'); g.addColorStop(.6, '#e88aa8'); g.addColorStop(1, '#ffd0a0'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+  const largo = W > H, terra = H * (largo ? .56 : .43); for (let i = 0; i < 40; i++) tondo(c, caso(i) * W, caso(i + 50) * terra * .7, 2 + caso(i + 9) * 2, '#ffffffb0');
+  for (let i = 0; i < 6; i++) { const q = W * (i - .3) / 5, a = 190 + caso(i + 2) * 150; forma(c, `M${q - 260} ${terra + 30}L${q} ${terra - a} ${q + 260} ${terra + 30}Z`, '#8f9bd8'); forma(c, `M${q - 78} ${terra - a * .7}L${q} ${terra - a} ${q + 78} ${terra - a * .7}Q${q + 30} ${terra - a * .58} ${q} ${terra - a * .7}T${q - 78} ${terra - a * .7}Z`, '#fff'); }
+  c.fillStyle = '#eef5ff'; c.beginPath(); c.moveTo(0, terra); c.quadraticCurveTo(W / 2, terra - 40, W, terra); c.lineTo(W, H); c.lineTo(0, H); c.fill();
+  for (const [q, l] of [[.06, 150], [.16, 120], [.86, 130], [.95, 160]]) foto(c, PINO, W * q, terra + 24, l);
+  foto(c, BAITA, W / 2, terra + 34, largo ? 400 : 440);
+  if (!calmo) for (let i = 0; i < 4; i++) { const k = (T * .3 + i / 4) % 1, q = largo ? 1 : 1.1; c.globalAlpha = (1 - k) * .6; tondo(c, W / 2 + 109 * q + Math.sin(k * 5) * 14, terra - 250 * q - k * 90, 10 + k * 20, '#fff'); c.globalAlpha = 1; }
+  const tutti = ['gatto', ...ordine], righe = largo ? 1 : 2, per = Math.ceil(tutti.length / righe), l = Math.min(largo ? 150 : 158, W / (per + .3));
+  tutti.forEach((k, i) => { // sui telefoni in orizzontale si lascia un varco per il pulsante
+    const r = Math.floor(i / per), n = Math.min(per, tutti.length - r * per), varco = largo && innerHeight < 450 ? (i < 4 ? -265 : 130) : 0, px = W / 2 + (i % per - (n - 1) / 2) * l + varco, base = terra + (largo ? 175 : 190 + r * 200), b = calmo ? 0 : Math.abs(Math.sin(T * 4 + i * .8)) * 14, y = base - b, q = l / 150;
+    ovale(c, px, base, l * .36, 9, '#7f9cc850'); foto(c, FIGURE[k], px, y, l * .94);
+    c.save(); c.translate(px, y - 38 * q); c.scale(q, q); linea(c, 'M20-8q18 0 14 14t-16 8', '#ff5c6c', 7); c.beginPath(); c.roundRect(-20, -18, 40, 40, 9); c.fillStyle = '#ff5c6c'; c.fill(); ovale(c, 0, -17, 20, 6, '#6b3a1c'); tondo(c, -5, -19, 5, '#fff'); tondo(c, 5, -18, 4.500, '#ffe3ea');
+    const t = calmo ? 0 : Math.sin(T * 3 + i) * 3; linea(c, `M-7-30q${-6 + t}-8 0-15M7-30q${6 + t}-8 0-15`, '#ffffffb0', 4); c.restore();
+  });
+}
+function disegna(c) {
+  c.save(); c.scale(Z, Z); if (modo === 'festa') festa(c); else discesa(c);
+  if (!calmo) for (let i = 0; i < 36; i++) { const v = 50 + caso(i) * 60, y = modo === 'festa' ? (T * v + caso(i + 7) * H) % H : (caso(i + 7) * H * 9 + T * v - pos * .8) % H, yy = (y + H) % H; tondo(c, (caso(i + 20) * W + Math.sin(T + i) * 22 + W) % W, yy, 3 + caso(i + 40) * 3, modo === 'festa' ? '#ffffffd0' : '#ffffff'); }
+  const bianco = modo === 'arrivo' ? tra(0, (tModo - .55) * 2, 1) : modo === 'festa' ? tra(0, 1 - tModo * 1.6, 1) : 0; if (bianco) { c.globalAlpha = bianco; c.fillStyle = '#fff'; c.fillRect(0, 0, W, H); c.globalAlpha = 1; }
+  c.restore();
+}
+
+/* ===== Comandi ===== */
+Base.avvia({ titolo: 'Slittino Giù Giù', passo, disegna, misura });
+const tocca = e => { meta = Base.punto(e)[0] / Z - W / 2; toccato = true; };
+Base.canvas.addEventListener('pointerdown', e => { e.preventDefault(); premuto = true; tocca(e); });
+Base.canvas.addEventListener('pointermove', e => { if (premuto) tocca(e); });
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => premuto = false);
+const nome = e => e.key.length === 1 ? e.key.toLowerCase() : e.key;
+addEventListener('keydown', e => { if (/^Arrow/.test(e.key)) { e.preventDefault(); toccato = true; } tasti.add(nome(e)); }); addEventListener('keyup', e => tasti.delete(nome(e))); addEventListener('blur', () => { tasti.clear(); premuto = false; });
+nuovo();
+</script>
+</body>
+</html>

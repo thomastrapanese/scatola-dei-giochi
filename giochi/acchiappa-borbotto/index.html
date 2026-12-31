@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Acchiappa Borbotto</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="../../shell/caratteri/baloo-2.css">
+</head>
+<body>
+<script src="../../shell/plugin.js"></script>
+<script src="../../shell/base.js"></script>
+<script src="../../shell/animali.js"></script>
+<script src="../../shell/banda.js"></script>
+<script>
+/* Borbotto spunta dalle buche con un cappello buffo: un tocco è un solletico, e lui ride. Ogni tanto spunta un amico, che regala una stella.
+   Alla fine Borbotto diventa enorme e ci vuole un solletico lunghissimo. Toccando il prato nascono fiori: nessun tocco è sbagliato. */
+
+/* ===== Cose facili da cambiare ===== */
+const SOLLETICHI = 14;           // quanti (amici compresi) prima del Borbotto gigante
+const GIGANTE = 10;              // tocchi per far ridere quello gigante
+const RESTA = 3.4, POCO = 2;     // secondi fuori dalla buca: all'inizio e alla fine
+const SBIRCIA = .8;              // secondi in cui si vede solo il cappello
+const OGNI = 5;                  // secondi tra un amico e l'altro
+const AIUTO = 6;                 // dopo quanti secondi senza solletico compare la manina
+
+const { tondo, ovale, forma, linea, nota, calmo } = Base, INK = '#22304a';
+const caso = i => { const s = Math.sin(i * 127.1 + 9) * 43758.5; return s - Math.floor(s); };
+const FIGURE = Object.fromEntries(Object.keys(BANDA.chi).map(k => [k, BANDA.foto(BANDA.figura(k), 340)]));
+const SERIO = BANDA.foto(BANDA.borbotto(false), 700), FELICE = BANDA.foto(BANDA.borbotto(true), 700);
+
+/* ===== I cappelli: 0,0 = dove poggiano sulla testa ===== */
+const CAPPELLI = [
+  c => { ovale(c, 0, 0, 46, 9, '#2b2440'); forma(c, 'M-27 0L-31-56Q0-66 31-56L27 0Q0 8-27 0Z', '#3b3358'); forma(c, 'M-28-16Q0-8 28-16L27-2Q0 6-27-2Z', '#ff5c6c'); },
+  c => { forma(c, 'M-30 4L0-74 30 4Q0 14-30 4Z', '#ff7ab0'); for (const [x, y] of [[-12, -8], [8, -18], [-4, -36], [13, -3]]) tondo(c, x, y, 5, '#fff'); tondo(c, 0, -74, 11, '#ffd84d'); },
+  c => { linea(c, 'M34-22H74', '#5a647d', 10); forma(c, 'M-36-44H36L32 2Q0 12-32 2Z', '#93a4bd'); forma(c, 'M-36-44H-16L-14 5Q-26 4-32 2Z', '#c3d0e6'); ovale(c, 0, -44, 36, 7, '#5a647d'); },
+  c => { for (let i = 0; i < 7; i++) { const a = i * Math.PI * 2 / 7; ovale(c, Math.cos(a) * 24, -30 + Math.sin(a) * 24, 17, 12, '#fff', a); } tondo(c, 0, -30, 17, '#ffc81f'); linea(c, 'M-7-27Q0-20 7-27', INK, 3); tondo(c, -6, -34, 2.5, INK); tondo(c, 6, -34, 2.5, INK); },
+  c => { forma(c, 'M-32 4L-40-42-17-22 0-54 17-22 40-42 32 4Q0 14-32 4Z', '#ffd21f'); tondo(c, 0, -12, 7, '#e8303c'); tondo(c, -20, -9, 5, '#2f9be8'); tondo(c, 20, -9, 5, '#2f9be8'); },
+  c => { forma(c, 'M-44 4Q-44-40 0-42 44-40 44 4Q0 16-44 4Z', '#5fb84a'); forma(c, 'M-14-41Q0-46 14-41L20 9Q0 12-20 9Z', '#f4ffe0'); linea(c, 'M0-42V-60', '#5a647d', 5); ovale(c, 0, -62, 30, 6, '#ff5c6c'); tondo(c, 0, -62, 6, '#fff'); },
+  c => { forma(c, 'M-30-48H30L38 4Q0 14-38 4Z', '#2f9be8'); forma(c, 'M-40-6H40V8Q0 18-40 8Z', '#1b74bd'); linea(c, 'M-26-48Q0-84 26-48', '#fff', 5); tondo(c, 0, -22, 10, '#ffd84d'); },
+];
+
+/* ===== Stato ===== */
+let T = 0, modo = 'gioco', tModo = 0, buche = [], K = 1, cima = 100, fatti = 0, risate = 0, nBorb = 0, nAmici = 0, attesaB = 1, attesaA = 4, ultimo = 0, ordine = [], fiori = [], polvere = [], voli = [], gig = { t: 9, k: 0 }, ultimaBuca = -1, ultimoCap = -1;
+function misura() {
+  const largo = Base.w > Base.h, nc = largo ? 3 : 2, nr = largo ? 2 : 3; cima = Base.alto + (largo ? 40 : 70); const ch = (Base.h - cima - 16) / nr, cw = Base.w / nc; K = Math.min(cw / 260, ch / 236);
+  for (let i = 0; i < 6; i++) { const r = Math.floor(i / nc), b = buche[i] || (buche[i] = { chi: null, su: 0, meta: 0, t: 0, stato: '' }); b.x = (i % nc + .5) * cw; b.y = cima + (r + 1) * ch - 40 * K; }
+}
+function nuovo() {
+  const altri = ['coniglio', 'panda', 'rana', 'pinguino', 'foca', 'cane', 'maiale', 'leone', 'orso'].sort(() => Math.random() - .5);
+  ordine = ['gatto', 'elefante', ...altri.slice(0, 3), 'pulcino']; for (const b of buche) Object.assign(b, { chi: null, su: 0, meta: 0, stato: '' });
+  modo = 'gioco'; tModo = 0; fatti = risate = nBorb = nAmici = 0; attesaB = .8; attesaA = OGNI + 3; ultimo = T; fiori = []; voli = []; gig = { t: 9, k: 0 }; Base.passi(0, SOLLETICHI);
+}
+
+/* ===== Suoni ===== */
+const risata = (alto = 1) => { for (let i = 0; i < 6; i++) nota((i % 2 ? 620 : 780) * alto * (1 + i * .02), .09, i * .095, 'triangle', .2, 520 * alto); };
+const pernacchia = () => { for (let i = 0; i < 6; i++) nota(120 - i * 6, .05, i * .045, 'sawtooth', .07); };
+const pop = () => nota(260, .14, 0, 'sine', .18, 620);
+
+/* ===== Gioco ===== */
+function sbuffo(x, y, n, colori, forza = 220) { for (let i = 0; i < n; i++) { const a = Math.random() * 7, q = forza * (.4 + Math.random() * .6); polvere.push({ x, y, a: Math.cos(a) * q, b: Math.sin(a) * q - 120, r: 5 + Math.random() * 8, l: 1, c: colori[i % colori.length] }); } }
+function scegli() { const libere = buche.map((_, i) => i).filter(i => !buche[i].chi && buche[i].su < .05 && i !== ultimaBuca), i = libere[Math.random() * libere.length | 0]; return i; }
+function esceBorbotto() {
+  const i = scegli(); if (i === undefined) { attesaB = .2; return; } ultimaBuca = i; let h; do h = Math.random() * CAPPELLI.length | 0; while (h === ultimoCap); ultimoCap = h; nBorb++;
+  // da metà partita, ogni tanto fa finta: si affaccia, torna giù e poi salta fuori
+  Object.assign(buche[i], { chi: 'borbotto', stato: 'sbircia', t: 0, meta: .34, cap: h, finta: fatti > 6 && Math.random() < .35 }); nota(420, .1, 0, 'sine', .1, 520);
+}
+function esceAmico() { const i = scegli(); if (i === undefined) return; Object.assign(buche[i], { chi: ordine[nAmici++ % ordine.length], stato: 'fuori', t: 0, meta: 1 }); pop(); [880, 1175].forEach((f, j) => nota(f, .12, .12 + j * .1, 'sine', .12)); }
+function conta() { fatti++; ultimo = T; Base.passi(Math.min(fatti, SOLLETICHI), SOLLETICHI); }
+function solletica(b) {
+  if (b.chi === 'borbotto') { b.stato = 'ride'; b.t = 0; b.meta = 1; risata(); voli.push({ t: 'cap', cap: b.cap, x: b.x, y: b.y - 120 * K, a: (Math.random() - .5) * 260, b: -520, g: 0, l: 1.6 }); sbuffo(b.x, b.y - 80 * K, 14, ['#ff5c6c', '#ffd84d', '#5fd08a', '#5bb0f2']); attesaB = 1.5; }
+  else { b.stato = 'felice'; b.t = 0; b.meta = 1; [659, 784, 988, 1319].forEach((f, i) => nota(f, .16, i * .07)); if (b.chi === 'pulcino') [1500, 1800, 1500].forEach((f, i) => nota(f, .07, .3 + i * .1, 'sine', .12)); voli.push({ t: 'stella', x: b.x, y: b.y - 170 * K, l: 1 }); }
+  conta();
+}
+function passo(dt) {
+  T += dt; tModo += dt;
+  for (const p of polvere) { p.l -= dt * 1.5; p.x += p.a * dt; p.y += p.b * dt; p.b += 520 * dt; } polvere = polvere.filter(p => p.l > 0);
+  for (const v of voli) { v.l -= dt; if (v.t === 'cap') { v.x += v.a * dt; v.y += v.b * dt; v.b += 900 * dt; v.g += dt * 6; } } voli = voli.filter(v => v.l > 0);
+  for (const b of buche) {
+    b.t += dt; b.su += (b.meta - b.su) * Math.min(1, dt * 11);
+    if (b.stato === 'sbircia' && b.t > SBIRCIA) { if (b.finta) { b.finta = false; b.stato = 'finta'; b.meta = 0; } else { b.stato = 'fuori'; b.meta = 1; pop(); } b.t = 0; }
+    else if (b.stato === 'finta' && b.t > .6) { b.stato = 'fuori'; b.meta = 1; b.t = 0; pop(); }
+    else if (b.stato === 'fuori' && b.t > (b.chi === 'borbotto' ? RESTA + (POCO - RESTA) * Math.min(1, fatti / SOLLETICHI) : 3.4) && modo === 'gioco') { b.stato = 'giu'; b.meta = 0; b.t = 0; if (b.chi === 'borbotto') { pernacchia(); attesaB = .7; } }
+    else if ((b.stato === 'ride' && b.t > 1.3) || (b.stato === 'felice' && b.t > 1.4 && modo !== 'fine')) { b.stato = 'giu'; b.meta = 0; b.t = 0; }
+    else if (b.stato === 'giu' && b.t > .5) { b.chi = null; b.stato = ''; }
+  }
+  if (modo === 'gioco') {
+    if (fatti >= SOLLETICHI) { if (buche.every(b => !b.chi)) { modo = 'gigante'; tModo = 0; ultimo = T; [196, 233, 262, 311, 392].forEach((f, i) => nota(f, .25, i * .12, 'triangle', .2)); } else for (const b of buche) if (b.stato === 'fuori' || b.stato === 'sbircia' || b.stato === 'finta') { b.stato = 'giu'; b.meta = 0; b.t = 0; } return; }
+    const fuori = buche.some(b => b.chi === 'borbotto'); if (!fuori) { attesaB -= dt; if (attesaB <= 0) esceBorbotto(); }
+    attesaA -= dt; if (attesaA <= 0) { attesaA = OGNI + Math.random() * 2; if (nBorb > 2) esceAmico(); }
+  }
+  if (modo === 'gigante') gig.t += dt;
+  if (modo === 'fine') buche.forEach((b, i) => { const k = Base.w > Base.h ? [ordine[0], null, ordine[1], ordine[2], null, ordine[5]][i] : ordine[i]; /* in orizzontale una buca è di Borbotto e una sta sotto il pulsante */ if (k && tModo > .5 + i * .18 && !b.chi) { Object.assign(b, { chi: k, stato: 'felice', t: 0, meta: 1 }); nota(523 + i * 80, .15); } });
+}
+const centroG = () => [Base.w / 2, Base.h * .53 + (calmo ? 0 : Math.sin(T * 2) * 8)], grande = () => Math.min(Base.w / 230, Base.h / 260);
+function tocca(e) {
+  const [x, y] = Base.punto(e);
+  if (modo === 'gigante') {
+    const [gx, gy] = centroG(), q = grande(); if (tModo < .7 || Math.abs(x - gx) > 100 * q || Math.abs(y - gy) > 85 * q) return fiore(x, y);
+    gig.t = 0; risate++; ultimo = T; risata(1 - risate * .03); sbuffo(x, y, 10, ['#ff5c6c', '#ffd84d', '#5fd08a', '#5bb0f2', '#fff'], 300);
+    if (risate <= 3) voli.push({ t: 'cap', cap: (3 - risate) * 2, x: gx, y: gy - 60 * q, a: (risate % 2 ? 1 : -1) * 280, b: -480, g: 0, l: 2, q: 1.6 });
+    if (risate >= GIGANTE) { modo = 'fine'; tModo = 0; Base.fanfara(); setTimeout(() => { if (modo === 'fine') Base.fine(nuovo); }, 2300); }
+    return;
+  }
+  if (modo === 'fine') return fiore(x, y);
+  let scelta = null, d = 1e9; for (const b of buche) if (b.chi && b.su > .15 && (b.stato === 'fuori' || b.stato === 'sbircia' || b.stato === 'giu')) { const dx = Math.abs(x - b.x), q = Math.hypot(dx, y - (b.y - 80 * K)); if (dx < 118 * K && y > b.y - 225 * K && y < b.y + 45 * K && q < d) { d = q; scelta = b; } }
+  if (scelta) solletica(scelta); else fiore(x, y);
+}
+function fiore(x, y) {
+  nota(500 + Math.random() * 200, .1, 0, 'sine', .1, 900); if (y < cima + 30) { sbuffo(x, y, 5, ['#fff', '#dff3ff'], 110); return; }
+  if (buche.some(b => Math.abs(b.x - x) < 95 * K && Math.abs(b.y - y) < 32 * K)) { sbuffo(x, y, 9, ['#8a5a3a', '#b37a4c'], 170); return; }
+  fiori.push({ x, y, n: T, c: ['#ff7ab0', '#ffd84d', '#fff', '#c98af2', '#ff8a3d'][fiori.length % 5] }); if (fiori.length > 30) fiori.shift();
+}
+
+/* ===== Disegno ===== */
+function img(c, f, x, y, w) { if (f.complete && f.width) c.drawImage(f, x - w / 2, y - w * f.height / f.width, w, w * f.height / f.width); } // x,y = centro in basso
+function borbotto(c, felice, q) { const f = felice ? FELICE : SERIO; if (f.complete && f.width) c.drawImage(f, -84 * q, -68 * q, 168 * q, 120 * q); }
+function stella(c, x, y, r) { c.beginPath(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, q = i % 2 ? r * .52 : r; c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } c.closePath(); c.lineJoin = 'round'; c.lineWidth = 8; c.strokeStyle = '#f09a1a'; c.stroke(); c.fillStyle = '#ffd84d'; c.fill(); }
+function prato(c) {
+  const w = Base.w, h = Base.h, oriz = cima + 34; c.fillStyle = '#8fd8f7'; c.fillRect(0, 0, w, oriz + 20); tondo(c, w * .88, oriz - 50, 34, '#ffe27a');
+  for (let i = 0; i < 4; i++) { const x = ((i * 330 + (calmo ? 0 : T * 8)) % (w + 240)) - 120, y = oriz - 74 + (i % 2) * 26; for (const [a, b, r] of [[-26, 4, 17], [0, -5, 23], [26, 4, 17]]) tondo(c, x + a, y + b, r, '#ffffffd0'); }
+  for (let i = -1; i * 210 < w + 210; i++) ovale(c, i * 210 + 90, oriz + 16, 160, 56, i % 2 ? '#6cc25a' : '#7acb63');
+  for (let x = 14; x < w; x += 46) { c.beginPath(); c.moveTo(x, oriz + 24); c.lineTo(x, oriz - 22); c.lineTo(x + 13, oriz - 36); c.lineTo(x + 26, oriz - 22); c.lineTo(x + 26, oriz + 24); c.fillStyle = '#d99a5b'; c.fill(); } c.fillStyle = '#b97a44'; c.fillRect(0, oriz - 12, w, 9); c.fillRect(0, oriz + 7, w, 9);
+  c.fillStyle = '#7fd066'; c.fillRect(0, oriz + 20, w, h); for (let i = 0; i * 70 < h; i += 2) { c.fillStyle = '#76c75d'; c.fillRect(0, oriz + 20 + i * 70, w, 70); }
+  for (let i = 0; i < 46; i++) { const x = caso(i) * w, y = oriz + 40 + caso(i + 60) * (h - oriz - 50); linea(c, `M${x - 7} ${y}l-3-11M${x} ${y}V${y - 15}M${x + 7} ${y}l3-11`, '#5db04a', 4); }
+  for (const f of fiori) { const k = Math.min(1, (T - f.n) * 4); c.save(); c.translate(f.x, f.y); c.scale(k, k); linea(c, 'M0 6V-18', '#3f9e3f', 5); ovale(c, 8, -4, 8, 4, '#3f9e3f', -.5); for (let i = 0; i < 5; i++) { const a = i * 1.257; tondo(c, Math.cos(a) * 9, -24 + Math.sin(a) * 9, 7.500, f.c); } tondo(c, 0, -24, 6, f.c === '#ffd84d' ? '#ff8a3d' : '#ffc81f'); c.restore(); }
+}
+function buca(c, b) {
+  c.save(); c.translate(b.x, b.y); c.scale(K, K);
+  ovale(c, 0, 6, 122, 36, '#a86f43'); ovale(c, 0, 0, 98, 25, '#4a2f22'); ovale(c, 0, 5, 88, 18, '#33201a');
+  if (b.chi && b.su > .01) {
+    c.save(); c.beginPath(); c.moveTo(-160, -420); c.lineTo(160, -420); c.lineTo(160, 0); c.lineTo(98, 0); c.ellipse(0, 0, 98, 25, 0, 0, Math.PI); c.lineTo(-160, 0); c.clip();
+    if (b.chi === 'borbotto') {
+      const ride = b.stato === 'ride' || (b.stato === 'giu' && !voli.every(v => v.t !== 'cap')); c.translate(0, 18 - 58 + (1 - b.su) * 200); if (ride && !calmo) { c.rotate(Math.sin(b.t * 32) * .09); c.translate(0, -Math.abs(Math.sin(b.t * 14)) * 10); } else if (!calmo) c.rotate(Math.sin(T * 3) * .04);
+      borbotto(c, ride, 1.12); if (!ride) { c.save(); c.translate(0, -44); CAPPELLI[b.cap](c); c.restore(); }
+    } else { const g = b.stato === 'felice' && !calmo ? Math.abs(Math.sin(b.t * 8)) * 14 : 0; if (!calmo) c.rotate(Math.sin(T * 5) * .04); img(c, FIGURE[b.chi], 0, 50 - g + (1 - b.su) * 220, 144); }
+    c.restore();
+  }
+  // il bordo davanti copre chi sta ancora dentro
+  c.beginPath(); c.ellipse(0, 6, 122, 36, 0, 0, Math.PI); c.ellipse(0, 0, 98, 25, 0, Math.PI, 0, true); c.fillStyle = '#b97e4e'; c.fill(); for (const [x, y, r] of [[-84, 24, 9], [-30, 36, 7], [38, 35, 9], [92, 21, 7]]) ovale(c, x, y - 3, r * 1.3, r * .8, '#cf9763');
+  c.restore();
+}
+function disegna(c) {
+  prato(c); for (const b of buche) buca(c, b);
+  if (modo === 'gigante' || modo === 'fine') {
+    const [x, y] = centroG(), k = modo === 'gigante' ? Math.min(1, tModo * 1.6) : 1, fine = modo === 'fine', p = fine ? Math.min(1, tModo * 1.5) : 0, largo = Base.w > Base.h, q0 = grande() * (.2 + .8 * k), q = q0 + ((largo ? 1.25 * K : q0 * .58) - q0) * p, ride = fine || gig.t < .55;
+    c.save(); c.translate(x, y + ((largo ? buche[1].y - 46 * K : y - Base.h * .06) - y) * p); if (!fine) ovale(c, 0, 62 * q, 70 * q, 9 * q, '#22304a30'); if (ride && !calmo) { c.rotate(Math.sin(T * (fine ? 5 : 34)) * .06); const s = 1 + Math.sin(T * 20) * (fine ? 0 : .03); c.scale(s, 2 - s); } borbotto(c, ride, q);
+    if (!fine) for (let i = 0; i < 3 - risate; i++) { c.save(); c.translate(0, (-38 - i * 27) * q); c.scale(q * .62, q * .62); CAPPELLI[i * 2](c); c.restore(); } // tre cappelli uno sull'altro
+    c.restore();
+  }
+  for (const v of voli) { c.save(); if (v.t === 'cap') { c.translate(v.x, v.y); c.rotate(v.g); const q = (v.q || 1.1) * K; c.scale(q, q); CAPPELLI[v.cap](c); } else { const t = 1 - v.l, a = t * t; stella(c, v.x + (90 - v.x) * a, v.y + (30 - v.y) * a - Math.sin(t * Math.PI) * 60, 28 * (1 - a * .5)); } c.restore(); }
+  for (const p of polvere) { c.globalAlpha = Math.min(1, p.l * 1.7); tondo(c, p.x, p.y, p.r, p.c); } c.globalAlpha = 1;
+  if (T - ultimo > (fatti ? AIUTO : 1.8)) { const s = calmo ? 0 : Math.abs(Math.sin(T * 4)) * 22; if (modo === 'gigante') { const [x, y] = centroG(); Base.mano(c, x + 20, y + 30 + s); } const b = buche.find(b => b.chi === 'borbotto' && b.stato === 'fuori'); if (b && modo === 'gioco') Base.mano(c, b.x + 24 * K, b.y - 50 * K + s); }
+}
+Base.avvia({ titolo: 'Acchiappa Borbotto', passo, disegna, misura });
+Base.canvas.addEventListener('pointerdown', e => { e.preventDefault(); tocca(e); });
+nuovo();
+</script>
+</body>
+</html>
