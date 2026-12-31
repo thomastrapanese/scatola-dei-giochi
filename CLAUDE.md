@@ -21,7 +21,7 @@ Plain HTML/CSS/JS: no build, dependencies, linter or tests. `index.html` is open
 - Navigation is driven by `location.hash`: `vai()` creates or removes the iframe holding `giochi/<id>/index.html`. Open and close games by changing the hash, so the Back button keeps working. Removing the iframe is also what stops a game's sound.
 - `shell/plugin.js` is the game's side of the bridge (`window.Shell`); the menu's side is the `message` listener in `index.html`. Messages are `{ menuGiochi: 1, tipo, ... }`: game to menu `pronto`, `indietro`, `esci`, `schermo`, `pilota`; menu to game `benvenuto` (sent again whenever the name or mute changes) and `indietro`. A protocol change must touch both files, and the table in `LEGGIMI.md`.
 - The toolbar (`#barra` in `index.html`) is shared by the menu and every game: back to menu, in-game back arrow, title, child's name (read-only, shown in games; it is typed in the home greeting `#ciao`), sound, fullscreen. It sits above the iframe, never over it. Games must not duplicate these controls; they apply `pilota` and `muto` from `Shell.collega`, and call `Shell.indietro(fn, label)` / `Shell.indietro(null)` as their screens change. A game opened standalone has no toolbar.
-- Usage statistics: `conta()` in `index.html` sends `/accesso` once per load and `/gioco/<id>` on each opening to Umami, only from the public site's hostname and only if `UMAMI` is set. No cookies, no external script; never send the child's name. Keep the privacy note in `README.md` in step.
+- Usage statistics: `conta()` in `index.html` sends `/accesso` once per load and `/gioco/<id>` on each opening to Umami, only from the public site's hostname and only if `UMAMI` is set. No cookies, no external script; never send the child's name. `privacy.html` (linked from the menu footer) is the public notice and holds the per-device opt-out (`garage-dei-giochi-1-non-contare`). Keep it and the note in `README.md` in step with what is really sent.
 - `shell/base.js` (optional, used by every game except `brum-brum`, `gran-premio` and `memory-animali`) provides the canvas loop, sizing, sounds, progress dots and end screen.
 - `shell/banda.js` (optional, loaded after `animali.js`) defines the shared cast; see "Characters" below.
 - The child's name (`pilota`, max 10 characters) and mute belong to the menu and are shared by all games. Each game keeps only its own state under its own versioned `localStorage` key (`brumbrum-1`, `granpremiovrum-1`, ...).
@@ -51,14 +51,14 @@ The animal games use the cast. Not converted, on purpose or because the user has
 
 ## Installable app (PWA)
 
-`manifest.webmanifest`, `icone/` and `sw.js` apply only over `https://` or `localhost`; on `file://` registration is skipped. `sw.js` is network-first, falling back to cache, so edits need no version bump. It builds its offline list from `GIOCHI` by following literal `src="..."` / `href="..."`, CSS `url(https:...)` and `copertina: '...'`; a file loaded only from JS (e.g. `new Image().src`) is cached only once it has been requested online. Test with `python3 -m http.server`.
+`manifest.webmanifest`, `icone/` and `sw.js` apply only over `https://` or `localhost`; on `file://` registration is skipped. `sw.js` is network-first, falling back to cache, so edits need no version bump. It builds its offline list from `GIOCHI` by following literal `src="..."` / `href="..."` and `copertina: '...'`; a file loaded only from JS (e.g. `new Image().src`) is cached only once it has been requested online. Test with `python3 -m http.server`.
 
 ## Inside the games
 
 Each game is a single self-contained `index.html`, split by `/* ===== Section ===== */` comments, with tunable constants first under "Cose facili da cambiare". Helpers (`blob`, `rr`, `star`, `tone`, ...) are deliberately duplicated per game: games share nothing but the files in `shell/`, so one can't break another.
 
 - `brum-brum` and `gran-premio` are canvas games: a `mode` variable, `step(dt)` + `draw()` in a `requestAnimationFrame` loop, and `ui()` to sync the DOM overlays with the mode. `memory-animali` is DOM and SVG, with no loop.
-- Graphics are drawn in code and sounds synthesized with Web Audio; the only image assets are the menu covers (`copertina.jpg`, 16:10). Fonts come from Google Fonts with system fallbacks.
+- Graphics are drawn in code and sounds synthesized with Web Audio; the only image assets are the menu covers (`copertina.jpg`, 16:10). Fonts are embedded as data URIs in `shell/caratteri/*.css` (Firefox blocks font files from parent folders on `file://`), with system fallbacks; never load them, or anything else, from external servers.
 - In `puzzle-magico` each entry of `SCENE` is `disegna(c, t)` on an 800x600 canvas: `t = 0` is the still picture cut into pieces, and `t` runs once the puzzle is complete, so all motion must start from zero.
 - `window.claude.hot` in the canvas games restores state when the page is hot-reloaded as a Claude artifact; it is absent in a normal browser. New state that should survive a reload goes in both `hot.snapshot` and `boot`.
 

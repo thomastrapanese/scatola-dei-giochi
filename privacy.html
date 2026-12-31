@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Privacy · Scatola dei giochi</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1595a3">
+<link rel="icon" href="icone/192.png">
+<link rel="stylesheet" href="shell/caratteri/baloo-2.css">
+<style>
+*{box-sizing:border-box}
+body{color-scheme:light;margin:0;background:#1595a3;color:#173a4a;font:500 18px/1.5 "Baloo 2","Arial Rounded MT Bold",system-ui,sans-serif}
+main{max-width:720px;margin:24px auto;background:#fff;border-radius:28px;padding:clamp(20px,5vw,44px)}
+h1{font-size:clamp(32px,6vw,44px);line-height:1.1;margin:18px 0 8px;font-weight:800}
+h2{font-size:24px;line-height:1.2;margin:30px 0 6px;font-weight:800}
+p,ul{margin:0 0 12px}ul{padding-left:22px}
+a{color:#0b6672}a:focus-visible,input:focus-visible{outline:4px solid #ffb52e;outline-offset:3px}
+.torna{display:inline-block;padding:9px 20px;border-radius:99px;background:#0e6d79;color:#fff;font-weight:700;text-decoration:none}
+label{display:flex;gap:14px;align-items:center;background:#e9f6f4;border-radius:18px;padding:14px 18px;font-weight:700;cursor:pointer}
+input{flex:none;width:26px;height:26px;margin:0;accent-color:#0e6d79}
+</style>
+</head>
+<body>
+<main>
+<a class="torna" href="index.html">Torna ai giochi</a>
+<h1>Privacy</h1>
+<p>Questa pagina è per i grandi. In breve: niente pubblicità, niente cookie, niente account. Contiamo solo quante volte si aprono la scatola e i giochi.</p>
+
+<h2>Chi gestisce il sito</h2>
+<p>Il titolare è <b>Thomas Trapanese</b> (<a href="https://github.com/thomastrapanese">profilo GitHub</a>). Per domande o richieste puoi <a href="https://github.com/thomastrapanese/scatola-dei-giochi/issues">scrivere su GitHub</a>. I messaggi lì sono pubblici: non metterci dati personali.</p>
+
+<h2>Cosa resta sul dispositivo</h2>
+<p>Il nome scritto nel menu, il volume e i progressi dei giochi sono salvati solo nel browser. Non vengono inviati a nessuno e servono a far funzionare i giochi. Per eliminarli basta cancellare i dati di questo sito dal browser.</p>
+
+<h2>Cosa contiamo</h2>
+<p>Quando apri la scatola o un gioco, il sito lo comunica a <a href="https://umami.is/privacy">Umami</a>, il servizio di statistiche. Nelle statistiche finiscono:</p>
+<ul>
+<li>la pagina o il gioco aperto, con data e ora;</li>
+<li>il tipo di browser, di sistema e di dispositivo;</li>
+<li>la zona approssimativa: Paese, regione e città.</li>
+</ul>
+<p>Come succede con ogni sito, Umami riceve anche l’indirizzo IP. Lo usa per ricavare la zona e per distinguere una visita dall’altra, ma non lo salva nelle statistiche; può comparire nei suoi registri tecnici e di sicurezza. Il nome del bambino non viene mai inviato.</p>
+<p>Le statistiche servono solo a capire quali giochi piacciono e quanto è usato il sito (legittimo interesse, articolo 6.1.f del GDPR). Non le usiamo per riconoscere le persone, creare profili o mostrare pubblicità.</p>
+<label><input type="checkbox" id="no"> <span>Non contare questo dispositivo</span></label>
+
+<h2>Chi riceve i dati e per quanto tempo</h2>
+<ul>
+<li><b>Umami Software, Inc.</b> gestisce le statistiche per nostro conto, nella sua area dati europea. L’azienda è statunitense: gli eventuali trasferimenti fuori dall’Europa seguono le garanzie del suo <a href="https://umami.is/dpa">accordo sui dati</a>. Le statistiche restano 6 mesi.</li>
+<li><b>GitHub, Inc.</b> ospita il sito e registra gli indirizzi IP per motivi di sicurezza, secondo la sua <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">informativa</a>.</li>
+</ul>
+
+<h2>I tuoi diritti</h2>
+<p>Puoi chiedere di vedere, correggere o cancellare i dati che ti riguardano, limitarne l’uso od opporti. Per opporti alle statistiche basta la casella qui sopra. Poiché non sappiamo chi sei, potremmo non riuscire a ritrovare i dati di una singola visita.</p>
+
+<p>Ultimo aggiornamento: 31 dicembre 2026.</p>
+</main>
+<script>
+/* La stessa chiave è letta da conta() in index.html */
+const NO = 'garage-dei-giochi-1-non-contare', no = document.getElementById('no');
+try { no.checked = localStorage.getItem(NO) === '1'; } catch (e) { }
+no.onchange = () => { try { if (no.checked) localStorage.setItem(NO, '1'); else localStorage.removeItem(NO); } catch (e) { no.checked = false; } };
+</script>
+</body>
+</html>

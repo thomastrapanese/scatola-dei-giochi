@@ -2,7 +2,7 @@
    Non c'è un elenco da tenere aggiornato: i giochi vengono da giochi.js e i loro file si leggono dalle pagine. */
 importScripts('giochi.js');
 const COPIE = 'scatola-dei-giochi-1', ATTESA = 4000;
-const nostro = u => u.origin === location.origin || /^fonts\.(googleapis|gstatic)\.com$/.test(u.hostname);
+const nostro = u => u.origin === location.origin;
 
 async function copia(url, viste) {
   const u = new URL(url, registration.scope); u.hash = '';
@@ -11,7 +11,7 @@ async function copia(url, viste) {
     const r = await fetch(u.href, { cache: 'no-cache' }); if (!r.ok) return;
     const tipo = r.headers.get('content-type') || '', testo = /html|css/.test(tipo) || u.pathname.endsWith('/gioco.js') ? await r.clone().text() : '';
     await (await caches.open(COPIE)).put(u.href, r);
-    const altri = [...testo.matchAll(/(?:src|href)="([^"$]+)"|url\((https:[^)]+)\)|copertina:\s*'([^']+)'/g)].map(m => m[1] || m[2] || m[3]);
+    const altri = [...testo.matchAll(/(?:src|href)="([^"$]+)"|copertina:\s*'([^']+)'/g)].map(m => m[1] || m[2]);
     await Promise.all(altri.map(a => copia(new URL(a.replace(/&amp;/g, '&'), u.href), viste)));
   } catch (e) { } // un file che manca non blocca gli altri
 }
